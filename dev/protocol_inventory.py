@@ -255,9 +255,8 @@ def _diff(expected, actual):
                     errors.append(f"{rel} [{section}] added IDs: {', '.join(added)}")
                 if removed:
                     errors.append(f"{rel} [{section}] removed IDs: {', '.join(removed)}")
-                for key in sorted(left_ids & right_ids, key=int):
-                    if left_section[key] != right_section[key]:
-                        errors.append(f"{rel} [{section}] line change for ID {key}")
+                # Line numbers are provenance only; unrelated edits shift them, so
+                # drift is defined by the ID set, not by source line positions.
             else:
                 errors.append(f"{rel} [{section}] changed")
     return errors

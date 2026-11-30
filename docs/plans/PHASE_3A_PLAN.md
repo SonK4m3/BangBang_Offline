@@ -232,6 +232,7 @@ disposition is a developer decision (accept as debt recommended; optional small
 | Phase 3B.1 implementation | Lead | COMPLETE (2026-11-30, committed/pushed) | `docs/PHASE_3B_1_REPORT.md`: HB-01/02/03; 53 unit tests PASS; doctor/build:web/verify/movement PASS after host-load retries (all failed attempts recorded); commit `12d79ef4` pushed; 3B.2 not started |
 | Phase 3B.2 implementation | Lead | COMPLETE (2026-11-30, committed/pushed) | `docs/PHASE_3B_2_REPORT.md`: HB-04/08 + HB-14 server-side grace slice; 65 unit tests PASS; doctor/build:web/verify/movement PASS first attempts (run IDs recorded); commit `b4af0b73` pushed; 3B.3 not started |
 | Phase 3B.3 implementation | Lead | COMPLETE (2026-11-30, committed/pushed) | `docs/PHASE_3B_3_REPORT.md`: HB-07 inventory/drift check PASS + seeded mismatch tests; HB-09 persistence measurements (no behavior change); 69 unit tests PASS; dev-only, no server/www diff; fresh browser gates host-load flaky (3B.2 PASS carried); commit `ba5891a7` pushed; Phase 3C not started |
+| Phase 3C.1 implementation | Lead | COMPLETE (2026-11-30, uncommitted) | `docs/PHASE_3C_REPORT.md`: HB-12 tank parity 91/91/91 + seeded-drift tests; HB-14 bounded handler drain + load notes; HB-15 payload/catalog budget; HB-17 accepted constraints; 72 unit tests PASS; no gameplay/protocol change; 3C.2/HB-16 decision-gated |
 
 ## 12. Lead cross-cutting findings
 

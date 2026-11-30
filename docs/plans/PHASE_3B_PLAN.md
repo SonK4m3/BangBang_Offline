@@ -3,10 +3,11 @@
 **Status: APPROVED. Phase 3B.0 committed and pushed (`850c63ae`, tag
 `phase-3a-audit-baseline`); Phase 3B.1 committed and pushed (`12d79ef4`);
 Phase 3B.2 committed and pushed (`b4af0b73`); Phase 3B.3 committed and pushed
-(`ba5891a7`, dev-only inventory/measurement tooling; see
-`docs/PHASE_3B_3_REPORT.md`). Phase 3C has NOT started.**
+(`ba5891a7`). Phase 3C started: 3C.1 implemented 2026-11-30 (uncommitted;
+HB-12/14-remainder/15/17); 3C.2 (HB-13) and HB-16 are decision-gated and not
+started. See `docs/plans/PHASE_3C_PLAN.md`.**
 No production gameplay, protocol, architecture or dependency change is proposed
-before approval, and Phase 3C must not start without its own approval.
+before approval; 3C.2/HB-16 must not start without their own decision.
 **Date:** 2026-11-30. **Baseline:** commit `ba5891a7` (`main`).
 **Companion:** `docs/audits/HARDENING_BACKLOG.md` (revision 2).
 

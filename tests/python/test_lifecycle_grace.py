@@ -14,6 +14,7 @@ sys.path.insert(0, str(SERVER))
 
 import multiplayer_battle as battle  # noqa: E402
 import multiplayer_rooms as rooms  # noqa: E402
+import sixcube_server  # noqa: E402
 
 
 class LifecycleConstantTests(unittest.TestCase):
@@ -23,8 +24,10 @@ class LifecycleConstantTests(unittest.TestCase):
         self.assertEqual(battle.LOADING_TIMEOUT, 20.0)
         self.assertEqual(battle.COMMAND_TIMEOUT_SECONDS, 30.0)
         self.assertEqual(battle.FAILED_MATCH_RETIRE_SECONDS, 30.0)
+        self.assertEqual(sixcube_server.DRAIN_DEADLINE_SECONDS, 25.0)
         self.assertLess(battle.LOADING_TIMEOUT, battle.DISCONNECT_GRACE)
         self.assertLess(battle.COMMAND_TIMEOUT_SECONDS, battle.DISCONNECT_GRACE)
+        self.assertLessEqual(sixcube_server.DRAIN_DEADLINE_SECONDS, 25.0)
 
     def test_hub_defaults_to_same_reconnect_grace(self):
         hub = rooms.RoomHub()

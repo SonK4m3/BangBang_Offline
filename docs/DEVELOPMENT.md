@@ -66,7 +66,10 @@ The Phase 3B.3 contract inventory is derived from source:
 encoders/decoders or protocol-module constants drift from the committed
 [`PROTOCOL_INVENTORY.json`](knowledge/protocol/PROTOCOL_INVENTORY.json);
 `npm run inventory:write` rewrites it after review. Code generation is not
-included. Persistence write behavior is measured (not changed) by
+included. Tank registry parity across the server registries and the browser
+`NATIVE_TANK_IDS` is checked by `npm run tank:check` (committed
+`docs/knowledge/gameplay/TANK_REGISTRY.json`); a drift fails with missing IDs.
+Persistence write behavior is measured (not changed) by
 `npm run bench:persistence` → [`PERSISTENCE_MEASUREMENTS.md`](audits/PERSISTENCE_MEASUREMENTS.md).
 Its JSON evidence is written under ignored `.artifacts/`.
 

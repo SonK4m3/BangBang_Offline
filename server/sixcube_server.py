@@ -70,6 +70,10 @@ if sys.stderr and hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parents[1]
 LOG_DIR = ROOT / "data" / "packet_log"
 LISTEN_PORT = 49119
+# Phase 3C (HB-14 remainder): bound per-handler drain at shutdown. The HTTP
+# owner still performs its own 25 s native join; this deadline turns a stuck
+# handler into an explicit cleanup error instead of an unbounded shutdown wait.
+DRAIN_DEADLINE_SECONDS = 25.0
 
 # Global template frames from captured session entering lobby
 GATE_TEMPLATES: list[bytes] = []
@@ -1944,9 +1948,14 @@ def _serve(bind="127.0.0.1", ready=None, stop=None, cleanup_errors=None) -> None
             conn.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
-    # The HTTP owner's bounded join detects stuck handlers.
+    # The HTTP owner's bounded join detects stuck handlers. Give each handler the
+    # same deadline and report a cleanup error if it is still blocked.
     for worker in clients:
-        worker.join()
+        worker.join(DRAIN_DEADLINE_SECONDS)
+        if worker.is_alive():
+            log.error("[sixcube] handler drain deadline exceeded; continuing shutdown")
+            if cleanup_errors is not None:
+                cleanup_errors.append("handler drain deadline exceeded")
 
 
 def start_sixcube(bind="127.0.0.1", stop=None, cleanup_errors=None):
