@@ -3,8 +3,11 @@
 **Status: IMPLEMENTED, COMMITTED AND PUSHED for the approved 3B.1 scope**
 (HB-01, HB-02, HB-03). No gameplay, protocol, architecture or dependency change;
 no Schema migration. Commit `12d79ef4` on `main` (developer approved
-commit/push; no tag added).
-**Phase 3B.2 was not started.**
+commit/push; no tag added). **Re-verified 2026-11-30 after the later phases:**
+gates re-run at HEAD `0c630b62`, an independent review recorded (§12), and its two
+medium plus implementable low findings fixed in the worktree (uncommitted pending
+approval); see §11–§12.
+**Phase 3B.2 was not started in the 3B.1 scope.**
 **Date:** 2026-11-30. **Baseline:** commit `12d79ef4` (`main`), on top of the
 `850c63ae` baseline plus this 3B.1 change set.
 
@@ -12,11 +15,11 @@ commit/push; no tag added).
 
 | Item | Change | Evidence |
 | --- | --- | --- |
-| HB-01 — asset fallback / HTTP edge | Asset path is resolved and confined under `www/` before any disk access; mirror fetch uses a verified TLS context (no `CERT_NONE`); response size capped at 32 MiB; JSON request bodies capped at 64 KiB | `server/app.py` helpers + new unit tests |
-| HB-02 — bind boundary | Direct `server/app.py` defaults to loopback and requires `--allow-non-loopback` for any broader bind; Sixcube TCP and Flash-policy servers default to loopback too; packaged launcher unchanged | `server/app.py`, `server/sixcube_server.py`, `server/policy.py`; unit tests |
-| HB-03 — auth hardening | PBKDF2-HMAC-SHA256 (200k iterations, per-user salt) with transparent upgrade of legacy SHA-256 records; provisioning/auto-create is an explicit caller policy; local test account is loopback-gated; failed logins throttled in memory (5 failures / 5 minutes); admin account create/reset writes the KDF format | `server/auth_store.py`, `server/app.py`, `server/admin_accounts.py`; unit tests |
-| Tests | **53 total PASS** (40 Python + 13 Node); 16 new hardening tests | `npm run test:unit` |
-| Runtime gates | doctor PASS, build:web PASS, verify PASS on retry, movement-replication PASS on the third retry (see §6–§7) | run IDs below |
+| HB-01 — asset fallback / HTTP edge | Asset path is resolved and confined under `www/`; raw **and percent-encoded** NUL/backslash and escaping targets are rejected before any file is opened or fetched; mirror fetch uses a verified TLS context (no `CERT_NONE`) and only the configured HTTPS host may supply bytes; response size capped at 32 MiB; JSON request bodies capped at 64 KiB | `server/app.py` helpers + new unit tests |
+| HB-02 — bind boundary | Direct `server/app.py` defaults to loopback and requires `--allow-non-loopback` for any broader bind; bind values are parsed as IP addresses (or `localhost`), IPv6 is rejected early, the resolved `server_address` is re-checked after bind and reported at WARNING for the opt-in path; Sixcube TCP and Flash-policy servers default to loopback too; packaged launcher unchanged | `server/app.py`, `server/sixcube_server.py`, `server/policy.py`; unit tests |
+| HB-03 — auth hardening | PBKDF2-HMAC-SHA256 (200k iterations, per-user salt) with transparent upgrade of legacy SHA-256 records; provisioning/auto-create requires an explicit caller `allow_create` (off by default); local test account is loopback-gated; failed logins throttled in memory (5 failures / 300 s) with the check re-evaluated under the per-user lock; admin account create/reset writes the KDF format | `server/auth_store.py`, `server/app.py`, `server/admin_accounts.py`; unit tests |
+| Tests | **53 total PASS** at the commit (40 Python + 13 Node; 16 new hardening tests); after the review follow-ups in §11.1: **75 Python + 13 Node PASS** | `npm run test:unit` |
+| Runtime gates | doctor PASS, build:web PASS, verify PASS on retry, movement-replication PASS on the third retry (see §6–§7); fresh re-verification at HEAD in §11 | run IDs below |
 
 Policy decisions recorded for the developer (part of the approved 3B.1 scope;
 change them now if they do not match product intent):
@@ -25,17 +28,25 @@ change them now if they do not match product intent):
    salted SHA-256 records remain valid and are upgraded in place on the next
    successful login; no forced reset and no account/save migration.
 2. **Provisioning:** auto-create on first login is allowed **only for loopback
-   peers** at the HTTP edge; non-loopback peers cannot create accounts. Accounts
-   for other users are created through the local web-buff admin. This preserves
-   the existing local play/verification flow while making the policy explicit.
+   peers** at the HTTP edge, and only when the edge passes `allow_create`
+   explicitly (the store default is off). Non-loopback peers cannot create
+   accounts. Accounts for other users are created through the local web-buff
+   admin. This preserves the existing local play/verification flow while making
+   the policy explicit.
 3. **Local test account:** the one-character account `1` remains available only
    when the caller grants loopback test access (the HTTP edge grants it only for
    loopback peers); it is not reachable from a non-loopback client.
-4. **Throttle:** in-memory per-username lock after 5 failures within 300 s, reset
-   on success; no disk persistence and no permanent lockout.
+4. **Throttle:** in-memory per-username lock after 5 failures within 300 s,
+   re-checked under the per-user lock, reset on success; no disk persistence and
+   no permanent lockout.
 5. **Bind:** loopback is the default for direct runs; `--allow-non-loopback` is an
    explicit, documented opt-in and does not make the package a supported LAN
    deployment.
+
+**Approval:** the developer confirmed the recorded provisioning policy
+(loopback-only provisioning with explicit `allow_create`, loopback-gated test
+account, 5-failures/300 s per-user throttle, loopback bind default) on
+2026-11-30 during the Phase 3B.1 re-verification session.
 
 ## 2. Scope and constraints honored
 
@@ -47,33 +58,41 @@ dependencies, packaged launcher behavior.
 
 ## 3. HB-01 — HTTP edge hardening (`server/app.py`)
 
-- `safe_asset_path(request_path)` rejects NUL/backslash paths, URL-decodes,
-  resolves, and requires the result to stay under `WWW`; traversal paths return
-  `404` instead of touching the filesystem.
+- `safe_asset_path(request_path)` rejects raw **and percent-encoded** NUL/backslash
+  paths, URL-decodes, resolves, and requires the result to stay under `WWW`;
+  traversal/UNC/escaping values return `404` before any file is opened (the
+  confinement check resolves the local path; no outside-`www` content is read).
 - Missing-asset mirror fetch (still disabled when `BB_LOCAL_ASSETS_ONLY=1`) now
   uses `asset_ssl_context()` = `ssl.create_default_context()` (hostname and
   certificate verification **on**), an allowlisted extension check, a 5 s timeout,
-  a declared-size check, and a hard 32 MiB read cap. Oversized responses are not
-  cached.
+  a declared-size check, a hard 32 MiB read cap, and a final-URL guard so only the
+  configured HTTPS mirror host may supply bytes; oversized or redirected responses
+  are not cached, and swallowed fetch failures are logged at DEBUG.
 - `bounded_body_length()` rejects invalid/oversized `Content-Length`; `_read_json`
   refuses to buffer more than `MAX_JSON_BODY` (64 KiB) and closes the connection on
   a malformed/oversized length.
-- New tests: `tests/python/test_http_security.py` (path confinement, TLS context,
-  mirror URL, body bound, traversal cases).
+- `/api/login` rejects a non-loopback `Origin` header (CSRF guard for
+  provisioning); non-browser clients that send no `Origin` are unchanged.
+- New tests: `tests/python/test_http_security.py` (path confinement incl.
+  encoded NUL/backslash, TLS context, mirror URL/host guard/size cap, body bound,
+  traversal cases, bind validation, origin guard).
 
 ## 4. HB-02 — explicit loopback boundary
 
-- `app.DEFAULT_BIND = '127.0.0.1'`; `validate_bind()` accepts loopback names and
-  raises unless `--allow-non-loopback` is given; the CLI parser uses the loopback
-  default and documents the opt-in flag.
+- `app.DEFAULT_BIND = '127.0.0.1'`; `validate_bind()` parses IP addresses (only
+  loopback is accepted), trusts only the `localhost` name, rejects IPv6 early
+  (listeners are AF_INET-only), and raises unless `--allow-non-loopback` is given;
+  the CLI parser uses the loopback default and documents the opt-in flag. After
+  bind, `server_address` is re-checked for loopback and the effective bind is
+  reported (side servers at INFO, opt-in non-loopback at WARNING).
 - `server/sixcube_server.py`: `start_sixcube(bind="127.0.0.1")` and
   `_serve(bind="127.0.0.1")` defaults (was `0.0.0.0`).
 - `server/policy.py`: policy servers bind loopback by default and accept the bind
   from the legacy app path instead of hard-coding `0.0.0.0`.
 - The packaged launcher still passes `127.0.0.1` + `--html5-local`; no packaged
   behavior change. README section 9 documents the opt-in flag.
-- New tests assert the defaults and validation behavior for app, Sixcube and
-  policy servers.
+- New tests assert the defaults, IP/hostname validation, early IPv6 rejection and
+  explicit opt-in behavior for app, Sixcube and policy servers.
 
 ## 5. HB-03 — authentication hardening
 
@@ -81,20 +100,24 @@ dependencies, packaged launcher behavior.
   PBKDF2 records are `pbkdf2_sha256$<iterations>$<digest>` with a per-user hex
   salt; legacy records are verified with the old salted SHA-256 and upgraded to
   PBKDF2 inside the same login transaction on success.
-- `Store.login(username, password, *, allow_create=True, allow_local_test=False)`:
-  loopback-only provisioning/test-account policy is enforced by the HTTP edge;
-  generic failure messages are used for bad password/unknown account; the deleted
-  account message is preserved.
-- In-memory throttle: 5 failures within 300 s per normalized username returns a
-  generic + retry-later message; success clears the record; `reset_login_throttle`
-  is available for tests/operators.
+- `Store.login(username, password, *, allow_create=False, allow_local_test=False)`:
+  provisioning is off unless the caller explicitly enables it; the HTTP edge
+  enables both flags only for loopback peers; generic failure messages are used
+  for bad password/unknown account; the deleted account message is preserved.
+- In-memory throttle: at most 5 failures within 300 s per trimmed username
+  (usernames are case-sensitive), checked and re-checked under the per-user
+  account lock so a parallel burst cannot exceed the bound; unknown accounts spend
+  one dummy PBKDF2 verification before the generic failure; the failure table is
+  capped (`LOGIN_MAX_TRACKED_USERS`) with expired-window pruning; success clears
+  the record; `reset_login_throttle` is available for tests/operators.
 - `admin_accounts.py` account create/reset now stores PBKDF2 records (was legacy
   SHA-256); previously stored accounts still work and upgrade on login.
 - The HTTP login handler passes `allow_create`/`allow_local_test` from
-  `is_loopback_peer(self.client_address[0])`.
+  `is_loopback_peer(self.client_address[0])` and rejects non-loopback `Origin`.
 - New tests: `tests/python/test_auth_hardening.py` (KDF storage, legacy upgrade,
-  provisioning policy, test-account gate, throttle/reset, tampered/malformed
-  records) using temporary SQLite databases only.
+  provisioning policy incl. the safe default, test-account gate, throttle/reset,
+  serialized concurrent throttle, bounded table, dummy-KDF call,
+  tampered/malformed records) using temporary SQLite databases only.
 
 ## 6. Verification
 
@@ -165,3 +188,118 @@ scenario:run -- movement-replication` (final retry). Artifacts under
 No production save was touched; bundled `data/bangbang.sqlite3` mtime unchanged;
 the change set was committed and pushed as `12d79ef4` after explicit developer
 approval (no tag).
+
+## 11. Re-verification and review follow-ups (2026-11-30, session after 3C.2)
+
+The 3B.1 deliverables were re-checked from a clean worktree at HEAD `0c630b62`
+(which includes the later approved 3B.2/3B.3/3C changes) to confirm the controls
+still hold, and an independent security review was run (§12). The review produced
+two medium findings plus low/INFO findings; the fixes are in the worktree
+(uncommitted pending developer approval) and are covered by new tests.
+
+| Gate | Run ID | Result | Duration | Notes |
+| --- | --- | --- | --- | --- |
+| unit (before follow-ups) | `npm run test:unit` | PASS | 40.8 s | 65 Python + 13 Node, exit 0 |
+| doctor (before follow-ups) | `7890afbe-34c3-48a7-82d2-b610b1b52680` | PASS | 4,236 ms | 359–408 host processes |
+| build:web (before follow-ups) | `bfc3acc3-5ff7-422e-976e-5add24b5b949` | PASS | 9,745 ms | no regression |
+| verify (first) | `e54368bf-2b57-4d68-84b5-3d172e5e818d` | FAIL | 196,737 ms | restart stage: `Timed out: client-1 exit before restart`; cleanup could not exit client-1; every functional check before restart PASSed |
+| verify (retry) | `97f3b174-630b-46e4-afd9-c0e4821d4572` | PASS | 148,377 ms | all checks incl. `same-save recovery`, both graceful shutdowns and cleanup; `env.localAssetsOnly=true` |
+| unit (after review fixes) | `npm run test:unit` | PASS | 5.9 s | 74 Python + 13 Node, exit 0 |
+| doctor (after review fixes) | `68df8543-5573-4e23-887e-2ab36e43e495` | PASS | 866 ms | host 368 processes, 11.6 GiB free |
+| build:web (after review fixes) | `976b8da5-5143-47fd-94f0-e9edf94adb9d` | PASS | 4,504 ms | all checks PASS |
+| verify (after review fixes) | `6838437a-2f89-4259-af35-56eed19726ad` | PASS | 102,955 ms | all 15 checks incl. same-save recovery; 368 processes, 11.5 GiB free; cleanup PASS |
+| unit (frozen tree) | `npm run test:unit` | PASS | 6.5 s | **75 Python + 13 Node**, exit 0 |
+| doctor (frozen tree) | `480e1876-14c7-4839-a1c0-c039e908b3cc` | PASS | 1,437 ms | host 367 processes, 11.8 GiB free |
+| build:web (frozen tree) | `9e75a3fb-b6f3-47e4-b62d-ede69e54ee3e` | PASS | 6,703 ms | all checks PASS |
+| verify (frozen tree, first) | `5ab93b73-9724-4b13-ab57-1552de97174a` | FAIL | 86,442 ms | `client-1 CDP timeout: Runtime.evaluate` + cleanup could not exit client-1; browser stall at client login (host 370→397 processes, 11.8→9.4 GiB) |
+| verify (frozen tree, retry) | `50e51474-62f5-42dc-974e-00f3171fba0a` | PASS | 74,807 ms | 15/15 checks incl. same-save recovery; host 358 processes, 12.5 GiB free; cleanup PASS |
+
+Two browser attempts failed in this re-verification session: the first verify
+failed at the restart stage (`client-1 exit`/cleanup), and the frozen-tree first
+attempt failed with a CDP stall at client login; both retries on unchanged code
+PASSed. Both are the host-load browser/cleanup class recorded in §6 (process
+count and free-memory deltas above), not a security-path failure: whenever the
+browser reached login, both clients authenticated and the app-side checks PASSed.
+
+### 11.1 Follow-ups applied after re-verification and independent review
+
+- **Encoded asset paths:** `safe_asset_path` now rejects `%00` and `%5c` after
+  decoding; the raw-only check let them through (confinement still held, so this
+  was an intent/defense-in-depth gap, not an escape). Tests:
+  `test_asset_path_traversal_is_rejected`,
+  `test_percent_encoded_separators_are_rejected`.
+- **Throttle race:** the blocked-check is re-evaluated under the per-user account
+  lock, so a parallel burst cannot exceed 5 attempts; threaded test
+  `test_throttle_check_is_serialized_under_concurrency` (8 threads → exactly 5
+  generic + 3 throttled).
+- **Bind validation/reporting:** `validate_bind` parses IP addresses, trusts only
+  `localhost` as a name, rejects IPv6 early, and the resolved `server_address` is
+  re-checked after bind; side servers log their effective bind, and the HTTP server
+  logs the resolved `server_address` at WARNING on every start (non-loopback is
+  flagged value-based, not flag-based).
+- **Throttle table bound:** capped at `LOGIN_MAX_TRACKED_USERS`; at the cap only
+  expired windows are reclaimed, so an active victim lockout is never evicted
+  (`test_throttle_table_stays_bounded`,
+  `test_throttle_cap_does_not_evict_a_live_lockout`).
+- **Timing mitigation:** unknown accounts spend one dummy PBKDF2 verification
+  (`test_unknown_account_still_spends_kdf_time`).
+- **Provisioning default:** `Store.login(..., allow_create=False)` by default; the
+  HTTP edge passes the loopback decision explicitly.
+- **CSRF/provisioning:** `/api/login` rejects a non-loopback `Origin`
+  (`test_loopback_origin_guard`).
+- **Mirror fetch:** the final response URL must be the configured HTTPS mirror
+  host, and the read/cap is a tested helper
+  (`test_only_the_https_mirror_host_may_supply_bytes`,
+  `test_mirror_response_is_capped`); fetch failures are logged at DEBUG instead of
+  being silently swallowed.
+
+Accepted residuals (detail in `docs/audits/PHASE_3B_1_REVIEW.md` §5): mirror fetch
+is opt-out for direct/packaged runs (the dev harness sets
+`BB_LOCAL_ASSETS_ONLY=1`); mirror cache writes stay inside `www/` but not only
+`www/rez` (packaged asset behavior preserved); `urllib` follows redirects before
+the final-URL guard, so a mirror-controlled redirect can still cause a blind
+outbound GET (bytes are discarded unless the final host is the mirror); static
+serving re-parses the request path through the stdlib `translate_path` (safety
+relies on both parsers agreeing; review probes found no outside-`www` read);
+PBKDF2 200k is below OWASP guidance and kept as the recorded policy; throttle is
+per-username with a 300 s lockout window, and a spray beyond
+`LOGIN_MAX_TRACKED_USERS` can make new usernames temporarily untracked (existing
+lockouts are never evicted); legacy records verify faster until first upgrade; a
+local reverse proxy remains a loopback client; there are no in-process `Handler`
+integration tests for the origin/body/traversal responses (helper-level tests plus
+the live `verify` flow cover them).
+
+### 11.2 Evidence
+
+Commands: `npm run test:unit`; `npm run doctor`; `npm run build:web`;
+`npm run verify`; `runtime\python\python.exe -I -B -X utf8 .artifacts\phase3b1_probe.py`;
+`... .artifacts\phase3b1_probe2.py`. Logs:
+`.artifacts/phase3b1-gates-final.log`, `.artifacts/phase3b1-gates-frozen.log`,
+`.artifacts/phase3b1-verify-frozen-retry.log`, `.artifacts/phase3b1-recheck.log`
+(ignored). Frozen implementation hashes (SHA256 prefix): `server/app.py`
+`13D2395C1EF6C90E`, `server/auth_store.py` `9260FE04EEADCC2C`,
+`tests/python/test_http_security.py` `BF6F6BD185FDF526`,
+`tests/python/test_auth_hardening.py` `E42242D3DD1C5F7E`; no source edits were
+made while the frozen gate set ran. No production save or `data/bangbang.sqlite3`
+touch (mtime unchanged); the follow-up changes are uncommitted pending developer
+approval; no commit/push was made in this session.
+
+## 12. Independent technical review (2026-11-30)
+
+A fresh-context, read-only independent reviewer reviewed commit `12d79ef4` (and
+the worktree follow-ups in a second pass) against HB-01/02/03 and this report.
+Full record: `docs/audits/PHASE_3B_1_REVIEW.md`.
+
+- **Verdicts:** HB-01 PASS WITH FINDINGS, HB-02 PASS WITH FINDINGS, HB-03 PASS
+  WITH FINDINGS; no outside-`www` file read/write and no header-forgeable loopback
+  gate were found.
+- **Findings:** two medium (encoded-NUL/backslash path check; check-then-act
+  throttle race) and ten low/INFO items (fetch default-on, cache target inside
+  `www/`, `127.*` hostname bind, IPv6 acceptance, weak bind reporting, unbounded
+  throttle table, timing oracle, provisioning default-on, missing Origin guard,
+  per-username-only throttle). All medium and the implementable low items were
+  fixed in the worktree with tests; the rest are recorded as accepted residuals.
+- **Report overclaims corrected:** §1/§3/§5 wording now states raw+encoded path
+  rejection, per-user-lock throttle enforcement, the `allow_create=False` default,
+  and that the confinement check resolves the local path.
+- The reviewer did not run the browser gates; all §11 gate evidence is Lead-run.

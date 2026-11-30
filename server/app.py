@@ -50,7 +50,23 @@ def validate_bind(bind, allow_non_loopback=False):
     value = str(bind or '').strip()
     if not value:
         raise ValueError('--bind requires an address')
-    if value in LOOPBACK_BINDS or value.startswith('127.'):
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError:
+        address = None
+    if address is None:
+        # Only the localhost name is trusted; any other hostname may resolve
+        # off-host, so it needs the same explicit opt-in as a public address.
+        if value.lower() == 'localhost':
+            return value
+        if allow_non_loopback:
+            return value
+        raise ValueError('Use --allow-non-loopback to bind beyond loopback')
+    if address.version == 6:
+        # The HTTP/Sixcube/policy listeners are AF_INET-only; reject IPv6 early
+        # instead of accepting a bind string the servers cannot use.
+        raise ValueError('IPv6 binds are not supported by this server')
+    if address.is_loopback:
         return value
     if allow_non_loopback:
         return value
@@ -76,6 +92,10 @@ def safe_asset_path(request_path):
         return None
     try:
         decoded = unquote(raw)
+        # Percent-encoded separators/NUL must be rejected after decoding too;
+        # checking only the raw request path would let %00 and %5c through.
+        if '\x00' in decoded or '\\' in decoded:
+            return None
         candidate = (WWW / decoded.lstrip('/')).resolve()
         candidate.relative_to(WWW.resolve())
     except (OSError, ValueError):
@@ -96,6 +116,29 @@ def asset_mirror_url(request_path):
     return ASSET_MIRROR + quote(path, safe="/%:@!$&'()*+,;=-._~")
 
 
+def allowed_mirror_response_url(url):
+    """Only the configured HTTPS mirror host may supply asset bytes."""
+    try:
+        final = urlparse(str(url or ''))
+        expected = urlparse(ASSET_MIRROR)
+    except (TypeError, ValueError):
+        return False
+    return final.scheme == 'https' and final.hostname == expected.hostname
+
+
+def read_mirror_asset(response):
+    """Read a mirror response within ASSET_MAX_BYTES; None when over the cap."""
+    declared = response.headers.get('Content-Length')
+    try:
+        declared_bytes = int(declared) if declared else None
+    except (TypeError, ValueError):
+        declared_bytes = None
+    if declared_bytes is not None and declared_bytes > ASSET_MAX_BYTES:
+        return None
+    data = response.read(ASSET_MAX_BYTES + 1)
+    return data if len(data) <= ASSET_MAX_BYTES else None
+
+
 def is_loopback_peer(value):
     """True for loopback peers; used for explicit local provisioning policy."""
     text = str(value or '').strip()
@@ -107,6 +150,17 @@ def is_loopback_peer(value):
         return True
     mapped = getattr(address, 'ipv4_mapped', None)
     return bool(mapped and mapped.is_loopback)
+
+
+def loopback_origin_allowed(origin):
+    """True for browser origins served from this machine (CSRF guard)."""
+    try:
+        parsed = urlparse(str(origin or ''))
+    except (TypeError, ValueError):
+        return False
+    if parsed.scheme not in ('http', 'https'):
+        return False
+    return is_loopback_peer(parsed.hostname or '')
 
 
 STORE = Store()
@@ -253,31 +307,25 @@ class Handler(SimpleHTTPRequestHandler):
                         asset_mirror_url(path),
                         headers={"User-Agent": "Mozilla/5.0 BB-private-mirror"})
                     with urllib.request.urlopen(request, context=asset_ssl_context(), timeout=5) as response:
-                        if response.status == 200:
-                            declared = response.headers.get("Content-Length")
-                            try:
-                                declared_bytes = int(declared) if declared else None
-                            except ValueError:
-                                declared_bytes = None
-                            if declared_bytes is not None and declared_bytes > ASSET_MAX_BYTES:
+                        if not allowed_mirror_response_url(response.geturl()):
+                            log.warning(f"[http] Mirror redirect rejected for {path}")
+                        elif response.status == 200:
+                            data = read_mirror_asset(response)
+                            if data is None:
                                 log.warning(f"[http] Mirror asset exceeds cap for {path}; skipped")
                             else:
-                                data = response.read(ASSET_MAX_BYTES + 1)
-                                if len(data) > ASSET_MAX_BYTES:
-                                    log.warning(f"[http] Mirror asset exceeds cap for {path}; skipped")
-                                else:
-                                    file_path.parent.mkdir(parents=True, exist_ok=True)
-                                    file_path.write_bytes(data)
-                                    log.info(f"[http] Proxy-cached {path} ({len(data)} bytes) from netzone")
-                                    self.send_response(200)
-                                    ctype = self.guess_type(str(file_path))
-                                    self.send_header("Content-Type", ctype)
-                                    self.send_header("Content-Length", str(len(data)))
-                                    self.end_headers()
-                                    self.wfile.write(data)
-                                    return
-                except Exception:
-                    pass
+                                file_path.parent.mkdir(parents=True, exist_ok=True)
+                                file_path.write_bytes(data)
+                                log.info(f"[http] Proxy-cached {path} ({len(data)} bytes) from netzone")
+                                self.send_response(200)
+                                ctype = self.guess_type(str(file_path))
+                                self.send_header("Content-Type", ctype)
+                                self.send_header("Content-Length", str(len(data)))
+                                self.end_headers()
+                                self.wfile.write(data)
+                                return
+                except Exception as exc:
+                    log.debug("[http] Mirror asset unavailable for %s: %s", path, exc)
 
             if path.endswith(".xml"):
                 log.warning(f"[http] Missing XML fallback for {path}")
@@ -310,6 +358,11 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as exc:
                 return self._json(400,dict(success=False,message=str(exc)))
         if path == "/api/login":
+            origin = self.headers.get("Origin")
+            if origin is not None and not loopback_origin_allowed(origin):
+                # A page from another site can reach loopback; provisioning and
+                # the local test account must stay same-origin only.
+                return self._json(403, dict(success=False, message='Nguồn yêu cầu không hợp lệ.'))
             payload = self._read_json()
             peer = self.client_address[0] if getattr(self, 'client_address', None) else ''
             local_peer = is_loopback_peer(peer)
@@ -347,8 +400,11 @@ def start_side_servers(html5_local=False, native_port=49119, stop=None, cleanup_
         import sixcube_server, html5_bridge
         sixcube_server.LISTEN_PORT = native_port
         html5_bridge.TCP_DESTINATION = ("127.0.0.1", native_port)
+        log.info("[native] effective bind 127.0.0.1:%s", native_port)
         return start_sixcube(bind="127.0.0.1", stop=stop, cleanup_errors=cleanup_errors)
     else:
+        log.info("[policy] effective bind %s", bind)
+        log.info("[native] effective bind %s", bind)
         start_policy_servers(bind)
         start_sixcube(bind=bind)
 
@@ -495,7 +551,15 @@ def main(stop=None) -> None:
         log.error(f"[http] ERROR: Could not bind port {args.port}!")
         return
 
-    log.info(f"[http] http://{args.bind}:{args.port}/  www={WWW}")
+    if not args.allow_non_loopback and not is_loopback_peer(httpd.server_address[0]):
+        httpd.server_close()
+        parser.error('resolved bind address is not loopback: %s' % (httpd.server_address[0],))
+    # Report the effective bind at the default log level; the requested string is
+    # not the same as the address the socket actually bound.
+    log.warning("[http] effective bind %s:%s  www=%s",
+                httpd.server_address[0], httpd.server_address[1], WWW)
+    if not is_loopback_peer(httpd.server_address[0]):
+        log.warning("[http] non-loopback bind in effect (unsupported deployment mode)")
     try:
         if stop is None:
             httpd.serve_forever()

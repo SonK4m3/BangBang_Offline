@@ -141,7 +141,7 @@ Tài khoản, túi đồ và tiến độ được lưu trong **data/bangbang.sq
 
 Chưa đủ. Client lấy địa chỉ WebSocket theo trang đang mở, nên không bị cố định vào localhost. Nhưng game còn dùng `crypto.subtle` để kiểm tra tài nguyên và `crypto.randomUUID` cho một số thao tác. Các chức năng này cần môi trường trình duyệt an toàn: localhost được chấp nhận, còn địa chỉ dạng `http://192.168.1.10:19083` thông thường thì không. Vì vậy đổi sang `--bind 0.0.0.0` và mở cổng có thể giúp máy khác mở trang, nhưng game vẫn có thể lỗi nạp tài nguyên, giao diện hoặc giao dịch. Xem [quy định Web Crypto của trình duyệt](https://developer.mozilla.org/en-US/docs/Web/API/Crypto).
 
-Từ bản hardening Phase 3B.1, khi tự chạy `server/app.py`, địa chỉ bind mặc định là `127.0.0.1`; muốn bind rộng hơn phải thêm cờ `--allow-non-loopback` một cách có ý thức. Cờ này không biến bản đóng gói thành cấu hình LAN được hỗ trợ — các điều kiện HTTPS/an toàn ở trên vẫn phải giải quyết trước.
+Từ bản hardening Phase 3B.1, khi tự chạy `server/app.py`, địa chỉ bind mặc định là `127.0.0.1`; muốn bind rộng hơn phải thêm cờ `--allow-non-loopback` một cách có ý thức. Địa chỉ IPv6 (`::1`, `::`) bị từ chối ngay từ bước kiểm tra vì các listener hiện chỉ dùng IPv4. Cờ `--allow-non-loopback` không biến bản đóng gói thành cấu hình LAN được hỗ trợ — các điều kiện HTTPS/an toàn ở trên vẫn phải giải quyết trước.
 
 Kết nối qua Radmin VPN/ZeroTier cũng không tự giải quyết yêu cầu này nếu trình duyệt vẫn truy cập bằng HTTP qua IP mạng.
 
