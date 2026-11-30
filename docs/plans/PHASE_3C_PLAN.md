@@ -1,9 +1,11 @@
 # Phase 3C plan — extensibility and scale (approved scope)
 
-**Status: APPROVED 2026-11-30. 3C.1 implemented; 3C.2 and HB-16 are
-decision-gated and NOT started.** No gameplay or protocol change is authorized
-without the decisions below. **Date:** 2026-11-30.
-**Baseline:** commit `ba5891a7` (`main`) plus the 3C.1 worktree.
+**Status: APPROVED 2026-11-30. 3C.1 committed/pushed (`17276e07`); 3C.2 first
+increments implemented (HB-13 composition guard + plan, HB-16 dev-only timing
+metadata + wire decision) and uncommitted; full HB-13 refactor and any HB-16 wire
+change remain decision-gated/not started.** No gameplay or protocol change is
+authorized without the decisions below. **Date:** 2026-11-30.
+**Baseline:** commit `17276e07` (`main`) plus the 3C.2 worktree.
 
 ## 1. Scope from the hardening backlog
 
@@ -38,31 +40,24 @@ without the decisions below. **Date:** 2026-11-30.
    records local-only token/cookie, asset provenance, single-process and save
    model constraints as accepted with review triggers.
 
-## 3. 3C.2 — client composition refactor (deferred, not authorized by 3C.1)
+## 3. 3C.2 — client composition refactor (first increment; full refactor not authorized)
 
 HB-13 is a large semantic refactor (transport chain, `BattleView`, dual room
-protocols). The plan, only when separately approved:
+protocols). 3C.2 first increment: `dev/client_composition.py` +
+`CLIENT_COMPOSITION.json` guard the measured chain (9 classes), `battle_view.js`
+size/methods/imports and both room-control families; the check fails on
+unplanned composition changes. The full refactor plan/preconditions are in
+[CLIENT_COMPOSITION_REFACTOR.md](CLIENT_COMPOSITION_REFACTOR.md); no client code
+is changed until browser regression coverage exists and the refactor is separately
+approved.
 
-1. Add browser-level regression coverage for the touched screens first (the
-   existing `verify`/movement scenarios cover one room path, not all UI states).
-2. Flatten the transport chain behind a stable connection interface, preserving
-   channel order/cookie/generation behavior; run `build:web` + a full browser
-   scenario after each adapter.
-3. Split `BattleView` by responsibility (render loop, HUD, postmatch, recovery)
-   behind explicit boundaries; screenshot/frame comparison as characterization.
-4. Reconcile the two room-control families only after mapping call sites and
-   keeping the legacy path until managed rooms cover solo/bot flows.
+## 4. HB-16 — protocol timing decision (dev increment, wire deferred)
 
-No 3C.2 code is changed by this plan's 3C.1 implementation.
-
-## 4. HB-16 — protocol timing decision (deferred)
-
-Options: (a) add versioned fields to S1554/S1564, (b) add an envelope/sequence
-metadata frame, (c) keep client receipt-time behavior. All options are wire-visible
-and need: protocol-version negotiation, bridge allowlist/validator updates, client
-decode compatibility, a rollout/rollback plan and browser pacing evidence. Decision:
-**defer; no protocol change in 3C.** Revisit when network/multi-host or latency
-correlation is in scope, with before/after pacing measurements.
+Decision recorded in [PROTOCOL_TIMING_DECISION.md](PROTOCOL_TIMING_DECISION.md):
+the dev-only protocol trace now carries `roomId`/`matchTick` (plus existing
+timestamp/match IDs) for offline latency correlation. No wire field/message is
+added; a versioned wire extension needs capability negotiation, validator/client
+updates, rollout/rollback and before/after pacing evidence.
 
 ## 5. Gates and evidence
 
@@ -81,5 +76,6 @@ correlation is in scope, with before/after pacing measurements.
 - [x] 3C scope approved 2026-11-30 ("approve 3C")
 - [x] HB-12 parity guard / HB-14 drain deadline / HB-15 budget / HB-17 record
 - [x] 3C.1 commit/push executed (`17276e07`)
-- [ ] HB-13 client composition refactor separately approved
-- [ ] HB-16 protocol timing change decision approved
+- [x] 3C.2 first increments implemented (composition guard, trace timing metadata)
+- [ ] HB-13 full client composition refactor separately approved after regression coverage
+- [ ] HB-16 wire timing extension decision approved (dev metadata done; wire deferred)

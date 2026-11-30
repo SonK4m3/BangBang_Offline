@@ -69,7 +69,10 @@ encoders/decoders or protocol-module constants drift from the committed
 included. Tank registry parity across the server registries and the browser
 `NATIVE_TANK_IDS` is checked by `npm run tank:check` (committed
 `docs/knowledge/gameplay/TANK_REGISTRY.json`); a drift fails with missing IDs.
-Persistence write behavior is measured (not changed) by
+Client composition is guarded by `npm run client:check` (transport-chain depth,
+`battle_view.js` size/methods, dual room-control families) against
+`docs/knowledge/CLIENT_COMPOSITION.json`; the full HB-13 refactor remains
+decision-gated. Persistence write behavior is measured (not changed) by
 `npm run bench:persistence` → [`PERSISTENCE_MEASUREMENTS.md`](audits/PERSISTENCE_MEASUREMENTS.md).
 Its JSON evidence is written under ignored `.artifacts/`.
 

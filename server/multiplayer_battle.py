@@ -73,6 +73,8 @@ def _trace_event(*, direction, message_id, match=None, profile=None, actor_id=No
             'messageType': ('C%d' if message_id == 501 else 'S%d') % int(message_id),
             'decodeStatus': 'verified',
             'matchId': match.state.get('battle', {}).get('match_uuid') if match else None,
+            'roomId': int(match.room_id) if match is not None else None,
+            'matchTick': int(match.ticks) if match is not None else None,
             'actorId': actor_id,
             'profileId': int(profile) if profile is not None else None,
         }

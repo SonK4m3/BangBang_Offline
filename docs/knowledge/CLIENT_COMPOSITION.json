@@ -1,0 +1,48 @@
+{
+  "battle_view": {
+    "imports": 35,
+    "lines": 1263,
+    "methods": 30,
+    "path": "www/html5/battle_view.js"
+  },
+  "dual_room_protocols": {
+    "legacy_files": [
+      "m3.js",
+      "m81314_connection.js",
+      "m8_connection.js",
+      "protocol_m3.js"
+    ],
+    "managed_files": [
+      "m81337_connection.js",
+      "m81337_rooms_ui.js",
+      "protocol_m8.js"
+    ]
+  },
+  "schemaVersion": 1,
+  "transport_chain": {
+    "classes": [
+      "M81337Connection",
+      "M81332Connection",
+      "M81330Connection",
+      "M81329Connection",
+      "M81314Connection",
+      "M8Connection",
+      "M4Connection",
+      "M3Connection",
+      "LobbyConnection"
+    ],
+    "depth": 9,
+    "files": [
+      "m81337_connection.js",
+      "m81332_economy_connection.js",
+      "m81330_connection.js",
+      "m81329_connection.js",
+      "m81314_connection.js",
+      "m8_connection.js",
+      "m4.js",
+      "m3.js",
+      ""
+    ],
+    "leaf": "M81337Connection"
+  }
+}

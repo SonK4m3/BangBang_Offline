@@ -31,6 +31,8 @@ No package installation is needed: Python uses the bundled runtime
 | `tests/python/test_lifecycle_grace.py` | Documented reconnect/loading/worker/failed-match bounds and hub grace default (`server/multiplayer_rooms.py`, `server/multiplayer_battle.py`) — Phase 3B.2 |
 | `tests/python/test_protocol_inventory.py` | Source-derived protocol inventory matches the committed JSON, seeded dispatch/bridge-role drift is detected, client combat outbound IDs stay within GATE (`dev/protocol_inventory.py`) — Phase 3B.3 |
 | `tests/python/test_tank_parity.py` | Three tank registries agree (91/91/91), seeded missing-ID and count drift are detected (`dev/tank_parity.py`) — Phase 3C |
+| `tests/python/test_client_composition.py` | Transport-chain depth, BattleView size and dual room-control families match the committed composition inventory (`dev/client_composition.py`) — Phase 3C.2 |
+| `tests/python/test_trace_metadata.py` | Dev protocol trace carries room ID and match tick without a wire change (`server/multiplayer_battle.py`) — Phase 3C.2/HB-16 |
 | `tests/node/test_frames.test.mjs` | Browser stream handshake/frame parsing (`www/html5/sixcube.js`) |
 | `tests/node/test_state_comparator.test.mjs` | Inspector identity/fallback/missing/tolerance semantics (`dev/inspector/state-comparator.mjs`) |
 

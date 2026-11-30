@@ -30,6 +30,8 @@
     "inventory:write": "runtime\\python\\python.exe -I -B -X utf8 dev\\protocol_inventory.py --write",
     "tank:check": "runtime\\python\\python.exe -I -B -X utf8 dev\\tank_parity.py --check",
     "tank:write": "runtime\\python\\python.exe -I -B -X utf8 dev\\tank_parity.py --write",
+    "client:check": "runtime\\python\\python.exe -I -B -X utf8 dev\\client_composition.py --check",
+    "client:write": "runtime\\python\\python.exe -I -B -X utf8 dev\\client_composition.py --write",
     "bench:persistence": "runtime\\python\\python.exe -I -B -X utf8 dev\\bench_persistence.py"
   }
 }
