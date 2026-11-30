@@ -1,12 +1,14 @@
 # Phase 3B.1 report — HTTP edge, bind boundary and authentication hardening
 
-**Status: IMPLEMENTED, COMMITTED AND PUSHED for the approved 3B.1 scope**
-(HB-01, HB-02, HB-03). No gameplay, protocol, architecture or dependency change;
-no Schema migration. Commit `12d79ef4` on `main` (developer approved
-commit/push; no tag added). **Re-verified 2026-11-30 after the later phases:**
-gates re-run at HEAD `0c630b62`, an independent review recorded (§12), and its two
-medium plus implementable low findings fixed in the worktree (uncommitted pending
-approval); see §11–§12.
+**Status: IMPLEMENTED.** The original 3B.1 scope (HB-01, HB-02, HB-03) was
+committed and pushed as `12d79ef4`; the re-verification and independent-review
+follow-ups were committed as `7caa5b4b` (local, not pushed). No gameplay,
+protocol, architecture or dependency change; no Schema migration. No tag added.
+**Re-verified 2026-11-30 after the later phases:** gates re-run at HEAD
+`0c630b62`, an independent review recorded (§12), and its two medium plus
+implementable low findings fixed in `7caa5b4b`; the independent follow-up review
+of that commit returned **APPROVED WITH NOTES** (no blockers). Acceptance matrix:
+`docs/PHASE_3B_1_ACCEPTANCE.md`; see §11–§12.
 **Phase 3B.2 was not started in the 3B.1 scope.**
 **Date:** 2026-11-30. **Baseline:** commit `12d79ef4` (`main`), on top of the
 `850c63ae` baseline plus this 3B.1 change set.
@@ -194,8 +196,9 @@ approval (no tag).
 The 3B.1 deliverables were re-checked from a clean worktree at HEAD `0c630b62`
 (which includes the later approved 3B.2/3B.3/3C changes) to confirm the controls
 still hold, and an independent security review was run (§12). The review produced
-two medium findings plus low/INFO findings; the fixes are in the worktree
-(uncommitted pending developer approval) and are covered by new tests.
+two medium findings plus low/INFO findings; the fixes are in commit `7caa5b4b`
+on `main` (not pushed, developer approved the commit) and are covered by new
+tests.
 
 | Gate | Run ID | Result | Duration | Notes |
 | --- | --- | --- | --- | --- |
@@ -281,8 +284,9 @@ Commands: `npm run test:unit`; `npm run doctor`; `npm run build:web`;
 `tests/python/test_http_security.py` `BF6F6BD185FDF526`,
 `tests/python/test_auth_hardening.py` `E42242D3DD1C5F7E`; no source edits were
 made while the frozen gate set ran. No production save or `data/bangbang.sqlite3`
-touch (mtime unchanged); the follow-up changes are uncommitted pending developer
-approval; no commit/push was made in this session.
+touch (mtime unchanged). The follow-up changes were committed as `7caa5b4b` on
+`main` with developer approval (not pushed); a status follow-up records that
+commit in the docs. Phase 3B.1 is complete for its approved scope.
 
 ## 12. Independent technical review (2026-11-30)
 
@@ -298,8 +302,16 @@ Full record: `docs/audits/PHASE_3B_1_REVIEW.md`.
   `www/`, `127.*` hostname bind, IPv6 acceptance, weak bind reporting, unbounded
   throttle table, timing oracle, provisioning default-on, missing Origin guard,
   per-username-only throttle). All medium and the implementable low items were
-  fixed in the worktree with tests; the rest are recorded as accepted residuals.
+  fixed in commit `7caa5b4b` with tests; the rest are recorded as accepted
+  residuals.
 - **Report overclaims corrected:** §1/§3/§5 wording now states raw+encoded path
   rejection, per-user-lock throttle enforcement, the `allow_create=False` default,
   and that the confinement check resolves the local path.
+- **Follow-up review of `7caa5b4b`:** **APPROVED WITH NOTES** — no blocker; F1
+  (encoded path rejection) and F2 (throttle race) confirmed fixed, the frozen
+  hashes in §11.2 matched the committed files, and the added bind/throttle/origin/
+  mirror hardening passed focused review (15 HTTP + 11 auth tests OK). Notes were
+  documentation status (fixed by the status commit), throttle-table saturation,
+  non-loopback browser `Origin` returning 403 by design, and a dead
+  `LOOPBACK_BINDS` constant (cleanup only).
 - The reviewer did not run the browser gates; all §11 gate evidence is Lead-run.

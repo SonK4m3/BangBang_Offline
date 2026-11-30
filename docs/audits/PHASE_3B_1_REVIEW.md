@@ -113,6 +113,10 @@ SHA256 prefixes: `server/app.py` `13D2395C1EF6C90E`, `server/auth_store.py`
 **75 Python + 13 Node PASS**; `doctor` PASS (`480e1876-14c7-4839-a1c0-c039e908b3cc`);
 `build:web` PASS (`9e75a3fb-b6f3-47e4-b62d-ede69e54ee3e`); `verify` PASS on retry
 (`50e51474-62f5-42dc-974e-00f3171fba0a`, 15/15 checks) after one host-load browser
-CDP stall (`5ab93b73-9724-4b13-ab57-1552de97174a`). See
-`docs/PHASE_3B_1_REPORT.md` §11 for the full evidence table; the uncommitted
-changes still require developer approval before commit.
+CDP stall (`5ab93b73-9724-4b13-ab57-1552de97174a`). The fixes were committed as
+`7caa5b4b` on `main` (not pushed), and a follow-up independent review of that
+commit returned **APPROVED WITH NOTES** (no blocker; F1/F2 confirmed fixed, frozen
+hashes matched, focused modules 15/15 + 11/11 OK). Remaining notes: throttle-table
+saturation, non-loopback browser `Origin` returning 403 by design, dead
+`LOOPBACK_BINDS` constant, and the accepted residuals above. See
+`docs/PHASE_3B_1_REPORT.md` §11 for the full evidence table.

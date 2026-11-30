@@ -315,7 +315,7 @@ of a P0 defect (report immediately, do not remediate in 3B.0).
 | 4 | Dev-only measurement fields | Additive report schema v2 fields | Measurement-first basis for HB-09; no gameplay effect |
 | 5 | **HB-11 deferral** | Defer the P1 handler-seam refactor until characterization coverage and demonstrated feature-development need exist | P1 recorded as deferred; un-defer later via backlog conditions |
 | 6 | Phase 2C disposition | Accept as process debt for now (underlying 1/2A/2B capabilities exist); optionally scope a small replacement in 3C | No Phase 2C work in 3B.0 |
-| 7 | 3B.1 product policy | **Recorded 2026-11-30 for 3B.1:** PBKDF2-HMAC-SHA256 (200k) with transparent legacy upgrade; auto-provision only for loopback peers; test account loopback-gated; in-memory 5-failures/300 s throttle; loopback bind default with explicit `--allow-non-loopback` opt-in. **Developer approved the recorded policy 2026-11-30** | Implemented in 3B.1; re-verified/reviewed 2026-11-30; see `docs/PHASE_3B_1_REPORT.md` |
+| 7 | 3B.1 product policy | **Recorded 2026-11-30 for 3B.1:** PBKDF2-HMAC-SHA256 (200k) with transparent legacy upgrade; auto-provision only for loopback peers; test account loopback-gated; in-memory 5-failures/300 s throttle; loopback bind default with explicit `--allow-non-loopback` opt-in. **Developer approved the recorded policy 2026-11-30** | Implemented in 3B.1 (`12d79ef4`); re-verified/reviewed 2026-11-30, review follow-ups in `7caa5b4b`, acceptance matrix `docs/PHASE_3B_1_ACCEPTANCE.md`; see `docs/PHASE_3B_1_REPORT.md` |
 | 8 | Docs reconciliation scope | Rewrite ROADMAP/CURRENT_STATE status as in §8 | Truthful docs; no behavior change |
 
 **Approval checklist:** Developer approved the 3B.0 start on 2026-11-30
