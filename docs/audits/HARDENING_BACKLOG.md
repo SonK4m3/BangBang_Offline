@@ -146,7 +146,7 @@ used by the backlog; it also records the revision-2 reference fixes.
 | --- | --- | --- | --- |
 | 3B.0 | HB-06, HB-05 (minimum), HB-10, HB-18 | Reviewable baseline, minimum tests, measurement fields, truthful docs | Baseline gates PASS; tests green; no production behavior change; developer approval to proceed. **Executed 2026-11-30**: commit `850c63ae`, tag `phase-3a-audit-baseline` pushed; see `docs/PHASE_3B_0_REPORT.md` |
 | 3B.1 | HB-01, HB-02, HB-03 | Remove P1 security edge weaknesses | Security tests + `build:web`/`verify` PASS; product policy recorded. **Executed/committed 2026-11-30**: HB-01/02/03 implemented, commit `12d79ef4` pushed; see `docs/PHASE_3B_1_REPORT.md` |
-| 3B.2 | HB-04, HB-08, part HB-14 | Bounded worker/framing behavior; lifecycle coverage | New lifecycle scenario PASS; `verify`+movement PASS |
+| 3B.2 | HB-04, HB-08, part HB-14 | Bounded worker/framing behavior; lifecycle coverage | New lifecycle scenario PASS; `verify`+movement PASS. **Executed 2026-11-30**: HB-04/08 implemented; HB-14 covered by server-side grace/worker tests (browser reconnect scenario deferred); see `docs/PHASE_3B_2_REPORT.md` |
 | 3B.3 | HB-07 (inventory/drift), HB-09 (measure-first) | Contract visibility, measured persistence | Inventory/parity evidence; measured before/after report |
 | Deferred | HB-11 | Handler seam refactor only when conditions met | Developer approval + characterization coverage |
 | 3C | HB-12, HB-13, HB-14 remainder, HB-15, HB-16, HB-17 | Extensibility and scale | Per-item close evidence |

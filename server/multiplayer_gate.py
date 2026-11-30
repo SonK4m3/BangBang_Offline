@@ -557,7 +557,11 @@ class MultiplayerGate:
             return False
         if mid in INPUT_MESSAGES:
             if self.started_room:
-                self.battles.submit_input(self.profile, mid, payload)
+                if not self.battles.submit_input(self.profile, mid, payload):
+                    # HB-04: a full worker queue or invalid payload must be visible,
+                    # not silently drop the player's input.
+                    log.warning('Dropped shared input profile=%s mid=%s (queue full or invalid)', self.profile, mid)
+                    self._tip(REQUEST, 'Hệ thống đang bận; thao tác vừa gửi bị bỏ. Hãy thử lại.')
                 return True
             return self.managed
         if mid not in ROOM_MESSAGES:

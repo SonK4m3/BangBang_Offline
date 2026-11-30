@@ -26,6 +26,9 @@ TICK_SECONDS = .02
 LOADING_TIMEOUT = 20.0
 DISCONNECT_GRACE = 120.0
 QUEUE_BYTES = 4 * 1024 * 1024
+# Phase 3B.2 (HB-04): bounded synchronous worker calls and failed-match retirement.
+COMMAND_TIMEOUT_SECONDS = 30.0
+FAILED_MATCH_RETIRE_SECONDS = 30.0
 DDL = ('CREATE TABLE IF NOT EXISTS multiplayer_matches ('
        'room_id INTEGER PRIMARY KEY,match_uuid TEXT UNIQUE NOT NULL,phase TEXT NOT NULL,'
        'state TEXT NOT NULL,arena TEXT,updated_ms INTEGER NOT NULL)')
@@ -36,6 +39,12 @@ _TRACE_ENABLED = False
 _TRACE_SEQUENCE = 0
 _TRACE_TOTAL = 0
 _TRACE_MAX_EVENTS = 1024
+
+
+def failed_match_expired(match, now):
+    """True when a match stayed in a tick/storage error state past the retire bound."""
+    return bool(match.error and match.error_since
+                and now - match.error_since >= FAILED_MATCH_RETIRE_SECONDS)
 
 
 def configure_protocol_trace(enabled):
@@ -180,6 +189,7 @@ class Match:
     finished_at: float = 0.0
     ticks: int = 0
     error: str = ''
+    error_since: float = 0.0
     dirty: bool = False
     inputs: deque = field(default_factory=deque)
     world_json: dict = field(default_factory=dict)
@@ -228,13 +238,19 @@ class BattleService:
         if threading.current_thread() is self._thread:
             return getattr(self, '_' + operation)(*args)
         done, result = threading.Event(), []
+        cancelled = threading.Event()
         try:
-            self._commands.put_nowait((operation,args,done,result))
+            self._commands.put_nowait((operation,args,done,result,cancelled))
         except queue.Full:
             raise ValueError('Phòng đang xử lý nhiều yêu cầu. Hãy thử lại.') from None
-        # A timed-out mutation must never execute later behind an exit ACK.
-        # The single worker completes the command before its caller proceeds.
-        done.wait()
+        # Phase 3B.2: bound the wait instead of blocking a GATE thread forever.
+        # A timed-out command is marked cancelled; the worker skips it if it has
+        # not started. If it already started, its effect may still land, so the
+        # caller must treat the timeout as an unknown outcome (retry on read paths,
+        # avoid repeating destructive operations). In-flight work is never killed.
+        if not done.wait(COMMAND_TIMEOUT_SECONDS):
+            cancelled.set()
+            raise ValueError('Phòng đang xử lý lâu hơn dự kiến; thao tác chưa được xác nhận. Hãy thử lại.')
         ok, value = result[0]
         if not ok:
             raise value
@@ -273,6 +289,7 @@ class BattleService:
                                 if not match.error:
                                     log.exception('Shared room %s checkpoint/tick failed',match.room_id)
                                 match.error = str(exc)
+                                match.error_since = match.error_since or now
                                 self._publish_status(match)
                         if dirty:
                             try:
@@ -282,13 +299,19 @@ class BattleService:
                                 for match in dirty:
                                     if not match.error:log.exception('Shared room batch checkpoint failed')
                                     match.error=str(exc)
+                                    match.error_since = match.error_since or now
                                     self._publish_status(match)
                         for match in tuple(self.matches.values()):
                             if not match.error and not match.dirty:
                                 try:self._flush_resyncs(match)
                                 except Exception as exc:
                                     log.exception('Shared room %s resnapshot failed',match.room_id)
-                                    match.error=str(exc);self._publish_status(match)
+                                    match.error=str(exc)
+                                    match.error_since = match.error_since or now
+                                    self._publish_status(match)
+                        # HB-04: a match that cannot tick/persist is torn down after a
+                        # bounded window instead of blocking inputs forever.
+                        self._retire_failed_matches(now)
                         # Fixed cadence includes computation time. Do not add
                         # another full20ms after already spending it on rooms.
                         next_tick=max(next_tick+TICK_SECONDS,time.monotonic())
@@ -300,15 +323,21 @@ class BattleService:
             self._closed.set()
             while True:
                 try:
-                    _,_,done,result=self._commands.get_nowait()
+                    command=self._commands.get_nowait()
                 except queue.Empty:
                     break
+                done,result=command[2],command[3]
                 if result is not None:result.append((False,RuntimeError('Dịch vụ phòng đã dừng.')))
                 if done is not None:done.set()
 
     def _execute(self,command):
-        operation,args,done,result=command
+        operation,args,done,result = command[:4]
+        cancelled = command[4] if len(command) > 4 else None
         try:
+            if cancelled is not None and cancelled.is_set():
+                if result is not None:
+                    result.append((False, ValueError('Thao tác đã hủy do chờ quá lâu.')))
+                return
             value=getattr(self,'_'+operation)(*args)
             if result is not None:result.append((True,value))
         except Exception as exc:
@@ -1036,6 +1065,19 @@ class BattleService:
             self._retire_mailbox(match,ident)
         match.phase=phase;match.left.update(match.states)
         self.matches.pop(match.room_id,None)
+
+    def _retire_failed_matches(self, now):
+        """HB-04: bounded teardown for matches stuck in tick/storage errors."""
+        for match in tuple(self.matches.values()):
+            if not failed_match_expired(match, now):
+                continue
+            try:
+                self._abandon(match, phase='abandoned',
+                              notice='Phòng gặp lỗi lưu trữ/tick; trận đã đóng để bảo vệ dữ liệu.')
+                log.error('Retired shared room %s after %.0fs in error: %s',
+                          match.room_id, now - match.error_since, match.error)
+            except Exception:
+                log.exception('Failed to retire errored shared room %s', match.room_id)
 
     def close(self, *, require_clean=False):
         self._closed.set()

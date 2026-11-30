@@ -1,11 +1,11 @@
 # Phase 3B plan — hardening implementation
 
 **Status: APPROVED. Phase 3B.0 committed and pushed (`850c63ae`, tag
-`phase-3a-audit-baseline`); Phase 3B.1 implemented, committed and pushed
-2026-11-30 (`12d79ef4`; see `docs/PHASE_3B_1_REPORT.md`). Phase 3B.2 has NOT
-started.**
+`phase-3a-audit-baseline`); Phase 3B.1 committed and pushed (`12d79ef4`);
+Phase 3B.2 implemented 2026-11-30 (uncommitted; see
+`docs/PHASE_3B_2_REPORT.md`). Phase 3B.3 has NOT started.**
 No production gameplay, protocol, architecture or dependency change is proposed
-before approval, and Phase 3B.2 must not start without its own approval.
+before approval, and Phase 3B.3 must not start without its own approval.
 **Date:** 2026-11-30. **Baseline:** commit `12d79ef4` (`main`).
 **Companion:** `docs/audits/HARDENING_BACKLOG.md` (revision 2).
 

@@ -1,8 +1,8 @@
-"""Characterization tests for the Sixcube TCP frame helpers (Phase 3B.0).
+"""Characterization tests for the Sixcube TCP frame helpers (Phase 3B.0/3B.2).
 
-These tests pin the *current* behavior of server/sixcube_server.py's framing
-helpers. They are characterization tests: they must pass before any fix and must
-not be used as evidence that the behavior is ideal.
+These tests pin the current behavior of server/sixcube_server.py's framing
+helpers. Phase 3B.2 (HB-08) intentionally changed malformed-length handling from
+silent byte-dropping to a loud ValueError; the strict cases below pin that policy.
 """
 import sys
 import unittest
@@ -51,15 +51,17 @@ class FrameTests(unittest.TestCase):
         self.assertEqual(sixcube_server._pop_frames(buffer), [probe])
         self.assertEqual(buffer, bytearray())
 
-    def test_length_below_four_drops_one_byte_per_iteration(self):
+    def test_length_below_eight_raises_without_dropping_bytes(self):
         buffer = bytearray(b"\x03\x00\x00\x00")
-        self.assertEqual(sixcube_server._pop_frames(buffer), [])
-        self.assertEqual(buffer, bytearray(b"\x00\x00\x00"))
+        with self.assertRaises(ValueError):
+            sixcube_server._pop_frames(buffer)
+        self.assertEqual(buffer, bytearray(b"\x03\x00\x00\x00"))
 
-    def test_zero_length_prefix_drops_one_byte(self):
+    def test_zero_length_prefix_raises_without_dropping_bytes(self):
         buffer = bytearray(b"\x00\x00\xff\xff")
-        self.assertEqual(sixcube_server._pop_frames(buffer), [])
-        self.assertEqual(len(buffer), 3)
+        with self.assertRaises(ValueError):
+            sixcube_server._pop_frames(buffer)
+        self.assertEqual(buffer, bytearray(b"\x00\x00\xff\xff"))
 
 
 if __name__ == "__main__":

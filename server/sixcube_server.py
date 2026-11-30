@@ -86,9 +86,14 @@ def _dump(addr, direction: str, data: bytes, tag: str = "") -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     prefix = f"[{tag}] " if tag else ""
-    private = direction == 'C->S' and any(
-        len(f) >= 8 and struct.unpack_from('<H', f, 2)[0] in (51, 54)
-        for f in _pop_frames(bytearray(data)))
+    try:
+        private = direction == 'C->S' and any(
+            len(f) >= 8 and struct.unpack_from('<H', f, 2)[0] in (51, 54)
+            for f in _pop_frames(bytearray(data)))
+    except ValueError:
+        # Debug logging must tolerate arbitrary chunk boundaries; the real parser
+        # rejects malformed lengths on the reassembled stream.
+        private = False
     rendered = '[login/session redacted]' if private else _hex(data)
     line = f"{stamp} {prefix}{direction} {addr} len={len(data)} {rendered}\n"
     preview = rendered[:140]
@@ -539,6 +544,13 @@ def _template_batch(frames: list[bytes], state=None) -> bytes:
 
 
 def _pop_frames(buf: bytearray) -> list[bytes]:
+    """Split reassembled native frames; malformed lengths are rejected loudly.
+
+    Canonical frame: u16 length (8..65535), u16 message id, u32 flags, payload.
+    The Flash policy probe is the only accepted non-frame request. Invalid lengths
+    raise instead of silently dropping bytes, so the connection closes through the
+    handler's cleanup path rather than resynchronizing on attacker-controlled data.
+    """
     out = []
     while len(buf) >= 4:
         if buf.startswith(b"<policy-file-request"):
@@ -549,9 +561,8 @@ def _pop_frames(buf: bytearray) -> list[bytes]:
             del buf[: z + 1]
             continue
         length = struct.unpack_from("<H", buf, 0)[0]
-        if length < 4 or length > 1_000_000:
-            del buf[0]
-            continue
+        if length < 8:
+            raise ValueError(f"Invalid native frame length {length}")
         if len(buf) < length:
             break
         out.append(bytes(buf[:length]))

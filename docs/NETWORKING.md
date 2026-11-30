@@ -15,7 +15,18 @@ The legacy binary protocol uses length-prefixed frames. A WebSocket message is n
 
 ## Network scope and limitations
 
-The supported package is single-machine local play. The launcher explicitly binds loopback and uses `--html5-local`; the README explains that changing bind to `0.0.0.0` is insufficient for LAN because the client uses secure-context browser APIs and the packaged mode does not provide trusted HTTPS. `server/app.py` has broader defaults when run directly, so use explicit loopback settings for local development. Existing room coordination code does not by itself make the packaged distribution a supported LAN deployment.
+The supported package is single-machine local play. The launcher explicitly binds loopback and uses `--html5-local`; the README explains that changing bind to `0.0.0.0` is insufficient for LAN because the client uses secure-context browser APIs and the packaged mode does not provide trusted HTTPS. `server/app.py` now defaults to loopback and requires `--allow-non-loopback` for any broader bind (Phase 3B.1), so use that explicit opt-in only for local development experiments. Existing room coordination code does not by itself make the packaged distribution a supported LAN deployment.
+
+## Framing and malformed-input policy (Phase 3B.2)
+
+Canonical native frame: **u16 length (8..65535) + u16 message id + u32 flags + payload**. The Flash policy request (`<policy-file-request/>\x00`) is the only accepted non-frame request.
+
+- `server/sixcube_server.py:_pop_frames` rejects a length below 8 with `ValueError`; it keeps a partial frame buffered and never deletes bytes to resynchronize. The per-connection handler closes the connection through its normal cleanup path.
+- `server/html5_bridge.py:NativeGuard.feed` performs the same length check at the WebSocket boundary and raises `WebSocketError` before role/payload validation.
+- `www/html5/sixcube.js` rejects lengths outside 8..65535 and buffer overflow; Node tests pin those cases.
+- Debug packet logging (`_dump`) tolerates arbitrary recv chunk boundaries; malformed-stream rejection belongs to the reassembled parser, not the logger.
+
+The parser policy is intentionally strict: valid frames and protocol semantics are unchanged, but malformed lengths no longer trigger silent byte-dropping/resynchronization. Tests: `tests/python/test_frames.py`, `tests/python/test_framing_policy.py`, `tests/node/test_frames.test.mjs`.
 
 ## Protocol change checklist
 
@@ -25,4 +36,4 @@ The [core scenario message catalog](knowledge/protocol/MESSAGE_CATALOG.md) and [
 2. Check `NativeGuard` role/message and payload validation where the request crosses WebSocket.
 3. Verify account/character ownership and match/room phase in the authoritative handler.
 4. Preserve frame boundaries, ordering, transaction/idempotency rules, and disconnect behavior.
-5. Add reproducible protocol-level tests before relying on manual play; no tracked protocol test suite currently exists.
+5. Add reproducible protocol-level tests before relying on manual play; the tracked Phase 3B.0/3B.2 suite covers framing, combat packet bytes, checkpoint codec and state-comparator contracts, but not all messages or live flows.
