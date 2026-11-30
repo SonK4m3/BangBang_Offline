@@ -1,12 +1,13 @@
 # Phase 3B.3 report — protocol contract inventory and persistence measurements
 
-**Status: IMPLEMENTED for the approved 3B.3 scope** (HB-07, HB-09).
-No production server/client behavior, wire semantics, gameplay, SQLite schema or
-dependency change — this phase adds dev-only tooling, tests and documentation.
-**Uncommitted** — commit/push require explicit developer approval.
+**Status: IMPLEMENTED, COMMITTED AND PUSHED for the approved 3B.3 scope**
+(HB-07, HB-09). No production server/client behavior, wire semantics, gameplay,
+SQLite schema or dependency change — this phase adds dev-only tooling, tests and
+documentation. Commit `ba5891a7` on `main` (developer approved commit/push; no tag
+added).
 **Phase 3C was not started.**
-**Date:** 2026-11-30. **Baseline:** commit `b4af0b73` (`main`) plus this
-uncommitted 3B.3 tooling/docs worktree.
+**Date:** 2026-11-30. **Baseline:** commit `ba5891a7` (`main`), on top of
+`b4af0b73` plus this 3B.3 tooling/docs change set.
 
 ## 1. Executive summary
 
@@ -102,7 +103,8 @@ claimed as a 3B.3 fresh PASS.
 
 ## 7. Remaining blockers and decisions
 
-1. **Commit approval** — 3B.3 tooling/docs/tests are uncommitted.
+1. **Commit** — executed and pushed: `ba5891a7` on `main` (no tag); the tooling,
+   tests and docs are no longer uncommitted.
 2. **Runtime gate hygiene** — 3B.3 fresh verify/movement attempts are host-load
    failures; rerun on a settled host (or accept the carried-forward evidence for
    the byte-identical runtime).
@@ -126,4 +128,5 @@ Commands: `npm run test:unit`; `npm run inventory:check`;
 `npm run build:web`; failed `npm run verify` / movement attempts recorded above.
 Artifacts: `.artifacts/persistence-bench.json`, `.artifacts/phase3b3-gates.log`,
 `.artifacts/runs/<id>/report.json` (ignored). `data/bangbang.sqlite3` mtime
-unchanged (2026-11-27); no commit/tag/push made.
+unchanged (2026-11-27); the change set was committed and pushed as `ba5891a7`
+after explicit developer approval (no tag).

@@ -231,7 +231,7 @@ disposition is a developer decision (accept as debt recommended; optional small
 | Phase 3B.0 implementation | Lead | COMPLETE (2026-11-30) | `docs/PHASE_3B_0_REPORT.md`: 37 tracked tests PASS, report schema v2 measurement, docs reconciled, gates PASS (one verify flake retried); baseline committed `850c63ae`, tag `phase-3a-audit-baseline` pushed; 3B.1 not started |
 | Phase 3B.1 implementation | Lead | COMPLETE (2026-11-30, committed/pushed) | `docs/PHASE_3B_1_REPORT.md`: HB-01/02/03; 53 unit tests PASS; doctor/build:web/verify/movement PASS after host-load retries (all failed attempts recorded); commit `12d79ef4` pushed; 3B.2 not started |
 | Phase 3B.2 implementation | Lead | COMPLETE (2026-11-30, committed/pushed) | `docs/PHASE_3B_2_REPORT.md`: HB-04/08 + HB-14 server-side grace slice; 65 unit tests PASS; doctor/build:web/verify/movement PASS first attempts (run IDs recorded); commit `b4af0b73` pushed; 3B.3 not started |
-| Phase 3B.3 implementation | Lead | COMPLETE (2026-11-30, uncommitted) | `docs/PHASE_3B_3_REPORT.md`: HB-07 inventory/drift check PASS + seeded mismatch tests; HB-09 persistence measurements (no behavior change); 69 unit tests PASS; dev-only, no server/www diff; fresh browser gates host-load flaky (3B.2 PASS carried); commit approval pending |
+| Phase 3B.3 implementation | Lead | COMPLETE (2026-11-30, committed/pushed) | `docs/PHASE_3B_3_REPORT.md`: HB-07 inventory/drift check PASS + seeded mismatch tests; HB-09 persistence measurements (no behavior change); 69 unit tests PASS; dev-only, no server/www diff; fresh browser gates host-load flaky (3B.2 PASS carried); commit `ba5891a7` pushed; Phase 3C not started |
 
 ## 12. Lead cross-cutting findings
 

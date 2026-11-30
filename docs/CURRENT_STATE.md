@@ -1,9 +1,8 @@
 # Current State
 
 **Historical audit date:** 2026-11-29 · **Audited revision:** `c1cf0f2` (`main`)
-**Current snapshot:** 2026-11-30 · committed HEAD `b4af0b73` (Phase 1–3B.2;
-baseline tag `phase-3a-audit-baseline` on `850c63ae`) plus uncommitted Phase 3B.3
-dev-only tooling/docs (no runtime change).
+**Current snapshot:** 2026-11-30 · committed HEAD `ba5891a7` (Phase 1–3B.3;
+baseline tag `phase-3a-audit-baseline` on `850c63ae`).
 
 ## Program status and worktree (2026-11-30)
 
@@ -14,12 +13,11 @@ dev-only tooling/docs (no runtime change).
 | Phase 2B — runtime inspection/playtesting | ACCEPTED 2026-11-29 with AC-2B-41 explicit waiver |
 | Phase 2C — autonomous workflow | NOT COMPLETE: implementation artifacts and plan/report documentation missing; no uncommitted/lost 2C work found; review BLOCKED |
 | Phase 3A — architecture/technical audit | COMPLETE 2026-11-29 (read-only); see `docs/audits/` |
-| Phase 3B — hardening | 3B.0 committed 2026-11-30 (`850c63ae`, tag `phase-3a-audit-baseline`); 3B.1 committed/pushed (`12d79ef4`); 3B.2 committed/pushed (`b4af0b73`); 3B.3 (protocol inventory/drift + persistence measurements; dev-only, no runtime change) implemented 2026-11-30, uncommitted; Phase 3C not started |
+| Phase 3B — hardening | 3B.0 committed 2026-11-30 (`850c63ae`, tag `phase-3a-audit-baseline`); 3B.1 committed/pushed (`12d79ef4`); 3B.2 committed/pushed (`b4af0b73`); 3B.3 (protocol inventory/drift + persistence measurements; dev-only, no runtime change) committed/pushed (`ba5891a7`); Phase 3C not started |
 
-The committed HEAD is `b4af0b73` (Phase 1–3B.2); Phase 3B.3 dev-only tooling is
-uncommitted (no runtime code diff). Verification evidence is under
-`.artifacts/runs/` (ignored/private) and in the phase reports; the master prompt
-`AGENTS.md` is the entry point.
+The committed HEAD is `ba5891a7` (Phase 1–3B.3); Phase 3C has not started.
+Verification evidence is under `.artifacts/runs/` (ignored/private) and in the
+phase reports; the master prompt `AGENTS.md` is the entry point.
 
 ## Project identity
 

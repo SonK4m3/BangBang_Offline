@@ -2,12 +2,12 @@
 
 **Status: APPROVED. Phase 3B.0 committed and pushed (`850c63ae`, tag
 `phase-3a-audit-baseline`); Phase 3B.1 committed and pushed (`12d79ef4`);
-Phase 3B.2 committed and pushed (`b4af0b73`); Phase 3B.3 implemented 2026-11-30
-(uncommitted, dev-only inventory/measurement tooling; see
+Phase 3B.2 committed and pushed (`b4af0b73`); Phase 3B.3 committed and pushed
+(`ba5891a7`, dev-only inventory/measurement tooling; see
 `docs/PHASE_3B_3_REPORT.md`). Phase 3C has NOT started.**
 No production gameplay, protocol, architecture or dependency change is proposed
 before approval, and Phase 3C must not start without its own approval.
-**Date:** 2026-11-30. **Baseline:** commit `b4af0b73` (`main`).
+**Date:** 2026-11-30. **Baseline:** commit `ba5891a7` (`main`).
 **Companion:** `docs/audits/HARDENING_BACKLOG.md` (revision 2).
 
 ## 1. Purpose and approval gate
@@ -324,7 +324,7 @@ of a P0 defect (report immediately, do not remediate in 3B.0).
 `phase-3a-audit-baseline`, pushed) [x] test approach approved
 [x] measurement fields approved [x] 3B.1 approved/implemented/committed
 (`12d79ef4` pushed) [x] 3B.2 approved/implemented/committed (`b4af0b73` pushed)
-[x] 3B.3 approved/implemented (uncommitted; commit approval pending)
+[x] 3B.3 approved/implemented/committed (`ba5891a7` pushed)
 [ ] HB-11 deferral explicitly approved [ ] Phase 2C disposition chosen
 [ ] Phase 3C scope approval scheduled.
 
