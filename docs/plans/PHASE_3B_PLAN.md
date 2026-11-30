@@ -2,10 +2,11 @@
 
 **Status: APPROVED. Phase 3B.0 committed and pushed (`850c63ae`, tag
 `phase-3a-audit-baseline`); Phase 3B.1 committed and pushed (`12d79ef4`);
-Phase 3B.2 committed and pushed (`b4af0b73`; see
-`docs/PHASE_3B_2_REPORT.md`). Phase 3B.3 has NOT started.**
+Phase 3B.2 committed and pushed (`b4af0b73`); Phase 3B.3 implemented 2026-11-30
+(uncommitted, dev-only inventory/measurement tooling; see
+`docs/PHASE_3B_3_REPORT.md`). Phase 3C has NOT started.**
 No production gameplay, protocol, architecture or dependency change is proposed
-before approval, and Phase 3B.3 must not start without its own approval.
+before approval, and Phase 3C must not start without its own approval.
 **Date:** 2026-11-30. **Baseline:** commit `b4af0b73` (`main`).
 **Companion:** `docs/audits/HARDENING_BACKLOG.md` (revision 2).
 
@@ -317,13 +318,15 @@ of a P0 defect (report immediately, do not remediate in 3B.0).
 | 8 | Docs reconciliation scope | Rewrite ROADMAP/CURRENT_STATE status as in §8 | Truthful docs; no behavior change |
 
 **Approval checklist:** Developer approved the 3B.0 start on 2026-11-30
-("approve 3B0"), approved `commit and push`, then approved 3B.1 and its
-commit/push. [x] plan/3B.0 approved [x] baseline commit execution
-approved/executed (`850c63ae`, tag `phase-3a-audit-baseline`, pushed)
-[x] test approach approved [x] measurement fields approved
-[x] 3B.1 approved/implemented/committed (`12d79ef4` pushed)
+("approve 3B0"), approved `commit and push`, then approved 3B.1, 3B.2 and 3B.3
+(committing each after a separate `commit` request). [x] plan/3B.0 approved
+[x] baseline commit execution approved/executed (`850c63ae`, tag
+`phase-3a-audit-baseline`, pushed) [x] test approach approved
+[x] measurement fields approved [x] 3B.1 approved/implemented/committed
+(`12d79ef4` pushed) [x] 3B.2 approved/implemented/committed (`b4af0b73` pushed)
+[x] 3B.3 approved/implemented (uncommitted; commit approval pending)
 [ ] HB-11 deferral explicitly approved [ ] Phase 2C disposition chosen
-[ ] 3B.2 product decisions scheduled.
+[ ] Phase 3C scope approval scheduled.
 
 ## 12. After approval — execution order and report
 

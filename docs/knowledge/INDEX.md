@@ -9,13 +9,13 @@ This index is the entry point for source-backed engineering context. Load only t
 | Who owns a piece of state | [State ownership](STATE_OWNERSHIP.md) | [System invariants](SYSTEM_INVARIANTS.md) |
 | Match phases and entry/exit | [Match lifecycle](gameplay/MATCH_LIFECYCLE.md) | `server/multiplayer_gate.py`, `server/multiplayer_battle.py`, `server/sixcube_server.py` |
 | Movement/prediction | [Movement](gameplay/MOVEMENT.md) | `www/html5/battle_input.js`, `www/html5/combat_state.js`, `server/battle_runtime.py` |
-| Packet layout or synchronization | [Protocol overview](../NETWORKING.md), [message catalog](protocol/MESSAGE_CATALOG.md), [state synchronization](protocol/STATE_SYNCHRONIZATION.md) | Client codecs, `server/html5_bridge.py`, authoritative handlers |
+| Packet layout or synchronization | [Protocol overview](../NETWORKING.md), [message catalog](protocol/MESSAGE_CATALOG.md), [state synchronization](protocol/STATE_SYNCHRONIZATION.md), [contract inventory](protocol/CONTRACT_INVENTORY.md) | Client codecs, `server/html5_bridge.py`, authoritative handlers, `dev/protocol_inventory.py` |
 | Login/session or disconnect | [Session lifecycle](server/SESSION_LIFECYCLE.md) | `server/auth_store.py`, `server/html5_bridge.py`, `server/sixcube_server.py` |
 | SQLite, checkpoint, recovery | [Persistence](server/PERSISTENCE.md) | `server/storage.py`, `server/battle_persistence.py`, `server/multiplayer_battle.py` |
 | Known gaps and unverified behavior | [Known limitations](KNOWN_LIMITATIONS.md) | Confirm against current source and runtime before relying on it |
 | Local development and verification | [Development](../DEVELOPMENT.md) | `package.json`, `dev/bootstrap.mjs` |
 | Runtime inspection and AI playtesting | [Development](../DEVELOPMENT.md) | `.artifacts/runs/<run-id>/`, `dev/bootstrap.mjs`, server inspector hooks |
-| Architecture audit, debt and hardening backlog | [Architecture audit](../audits/ARCHITECTURE_AUDIT.md) | [Debt audit](../audits/TECHNICAL_DEBT.md), [performance baseline](../audits/PERFORMANCE_BASELINE.md), [hardening backlog](../audits/HARDENING_BACKLOG.md), [Phase 3B plan](../plans/PHASE_3B_PLAN.md) |
+| Architecture audit, debt and hardening backlog | [Architecture audit](../audits/ARCHITECTURE_AUDIT.md) | [Debt audit](../audits/TECHNICAL_DEBT.md), [performance baseline](../audits/PERFORMANCE_BASELINE.md), [persistence measurements](../audits/PERSISTENCE_MEASUREMENTS.md), [hardening backlog](../audits/HARDENING_BACKLOG.md), [Phase 3B plan](../plans/PHASE_3B_PLAN.md) |
 
 ## Evidence conventions
 

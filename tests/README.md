@@ -1,4 +1,4 @@
-# Tests — tracked characterization suite (Phase 3B.0/3B.1/3B.2)
+# Tests — tracked characterization suite (Phase 3B.0–3B.3)
 
 These are **characterization** tests: they pin the current behavior of small,
 high-risk boundaries so later hardening work can show an exact before/after
@@ -29,6 +29,7 @@ No package installation is needed: Python uses the bundled runtime
 | `tests/python/test_framing_policy.py` | Strict framing parity: native/bridge reject lengths below 8 without byte-dropping, partial frames retained (`server/sixcube_server.py`, `server/html5_bridge.py`) — Phase 3B.2 |
 | `tests/python/test_worker_resilience.py` | Bounded worker call timeout/cancellation, queue-full input visibility, failed-match retirement bound (`server/multiplayer_battle.py`) — Phase 3B.2 |
 | `tests/python/test_lifecycle_grace.py` | Documented reconnect/loading/worker/failed-match bounds and hub grace default (`server/multiplayer_rooms.py`, `server/multiplayer_battle.py`) — Phase 3B.2 |
+| `tests/python/test_protocol_inventory.py` | Source-derived protocol inventory matches the committed JSON, seeded dispatch/bridge-role drift is detected, client combat outbound IDs stay within GATE (`dev/protocol_inventory.py`) — Phase 3B.3 |
 | `tests/node/test_frames.test.mjs` | Browser stream handshake/frame parsing (`www/html5/sixcube.js`) |
 | `tests/node/test_state_comparator.test.mjs` | Inspector identity/fallback/missing/tolerance semantics (`dev/inspector/state-comparator.mjs`) |
 
@@ -43,3 +44,5 @@ No package installation is needed: Python uses the bundled runtime
   tracked in `docs/audits/HARDENING_BACKLOG.md`.
 - Browser-level mid-match disconnect/reconnect is not automated yet; Phase 3B.2
   covers the server-side bounds by unit tests and documents the gap.
+- The Phase 3B.3 persistence benchmark measures write behavior but is not a
+  correctness test; it runs only on demand (`npm run bench:persistence`).

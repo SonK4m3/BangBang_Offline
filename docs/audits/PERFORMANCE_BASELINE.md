@@ -242,3 +242,13 @@ section: `server/app.py`, `server/html5_bridge.py`, `server/sixcube_server.py`, 
 `www/html5/battle_view.js`, `www/html5/m4.js`, `dev/bootstrap.mjs`, `dev/inspector/protocol-inspector.mjs`, plus
 `docs/PHASE_2B_REPORT.md` for historical envelopes. Git status was unchanged by this audit apart from this file and gitignored
 `.artifacts/` evidence; `data/bangbang.sqlite3` was not modified.
+
+## Persistence write measurements (Phase 3B.3 / HB-09)
+
+The Phase 3B.3 measurement-first pass used real checkpoint payloads (11 rows from
+the bundled save) to measure WAL growth, per-batch commit latency and checkpoint
+truncate cost without changing persistence code. See
+[`PERSISTENCE_MEASUREMENTS.md`](PERSISTENCE_MEASUREMENTS.md) and
+`npm run bench:persistence`. Headline: single-row commit median 2.566 ms for a
+172 KiB median payload; ~0.38 WAL bytes per payload byte; 512 KiB per-row review
+cap proposed (largest observed row 238,462 B).

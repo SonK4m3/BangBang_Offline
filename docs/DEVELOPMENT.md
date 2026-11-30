@@ -50,16 +50,25 @@ For development, stop the server and copy the database to an isolated directory.
 
 ## Unit tests and run measurements
 
-`npm run test:unit` runs the tracked Phase 3B.0/3B.1/3B.2 characterization suite:
-Python stdlib `unittest` (`tests/python/`) and the Node built-in runner
+`npm run test:unit` runs the tracked Phase 3B.0/3B.1/3B.2/3B.3 characterization
+suite: Python stdlib `unittest` (`tests/python/`) and the Node built-in runner
 (`tests/node/`). The suite pins frame parsing and strict malformed-length parity,
 combat packet bytes, storage guards, checkpoint accept/reject behavior, HTTP
 asset/bind guards, auth KDF/provisioning/throttle behavior, worker call timeouts
-and cancellation, lifecycle grace bounds, browser frame parsing and snapshot
-comparator semantics. It is deliberately bounded: see `tests/README.md` for
-scope and limitations. No package installation or extra dependency is needed.
-Python tests use the bundled runtime and temporary databases only; they never
-open `data/bangbang.sqlite3`.
+and cancellation, lifecycle grace bounds, protocol inventory drift, browser frame
+parsing and snapshot comparator semantics. It is deliberately bounded: see
+`tests/README.md` for scope and limitations. No package installation or extra
+dependency is needed. Python tests use the bundled runtime and temporary
+databases only; they never open `data/bangbang.sqlite3`.
+
+The Phase 3B.3 contract inventory is derived from source:
+`npm run inventory:check` fails when dispatch, bridge allowlists, client
+encoders/decoders or protocol-module constants drift from the committed
+[`PROTOCOL_INVENTORY.json`](knowledge/protocol/PROTOCOL_INVENTORY.json);
+`npm run inventory:write` rewrites it after review. Code generation is not
+included. Persistence write behavior is measured (not changed) by
+`npm run bench:persistence` → [`PERSISTENCE_MEASUREMENTS.md`](audits/PERSISTENCE_MEASUREMENTS.md).
+Its JSON evidence is written under ignored `.artifacts/`.
 
 Since Phase 3B.0 the runner's `report.json` uses additive schema version 2 fields:
 `host` (CPU model/count, memory, process counts before/after), `server` (owned
