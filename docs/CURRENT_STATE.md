@@ -1,8 +1,8 @@
 # Current State
 
 **Historical audit date:** 2026-11-29 · **Audited revision:** `c1cf0f2` (`main`)
-**Current snapshot:** 2026-11-30 · committed HEAD `17276e07` (Phase 1–3C.1;
-baseline tag `phase-3a-audit-baseline` on `850c63ae`).
+**Current snapshot:** 2026-11-30 · committed HEAD `d4b592a3` (Phase 1–3C.2 first
+increments; baseline tag `phase-3a-audit-baseline` on `850c63ae`).
 
 ## Program status and worktree (2026-11-30)
 
@@ -14,7 +14,7 @@ baseline tag `phase-3a-audit-baseline` on `850c63ae`).
 | Phase 2C — autonomous workflow | NOT COMPLETE: implementation artifacts and plan/report documentation missing; no uncommitted/lost 2C work found; review BLOCKED |
 | Phase 3A — architecture/technical audit | COMPLETE 2026-11-29 (read-only); see `docs/audits/` |
 | Phase 3B — hardening | 3B.0 committed 2026-11-30 (`850c63ae`, tag `phase-3a-audit-baseline`); 3B.1 committed/pushed (`12d79ef4`); 3B.2 committed/pushed (`b4af0b73`); 3B.3 committed/pushed (`ba5891a7`) |
-| Phase 3C — extensibility and scale | 3C.1 (HB-12 tank parity guard, HB-14 bounded drain/load notes, HB-15 payload budget, HB-17 accepted constraints) implemented, committed and pushed (`17276e07`); HB-13 client refactor and HB-16 protocol timing are decision-gated and not started |
+| Phase 3C — extensibility and scale | 3C.1 committed/pushed (`17276e07`): HB-12 tank parity, HB-14 bounded drain/load notes, HB-15 payload budget, HB-17 constraints; 3C.2 first increments committed/pushed (`d4b592a3`): HB-13 composition guard + plan, HB-16 dev timing metadata + wire decision; full HB-13 refactor and HB-16 wire extension decision-gated/not started |
 
 The committed HEAD is `17276e07` (Phase 1–3C.1); 3C.2/HB-16 are decision-gated.
 Verification evidence is under `.artifacts/runs/` (ignored/private) and in the

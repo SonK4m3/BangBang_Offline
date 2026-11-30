@@ -1,9 +1,9 @@
 # Phase 3C.2 report — client composition guard and timing metadata (first increments)
 
-**Status: FIRST INCREMENTS IMPLEMENTED; full HB-13 client refactor and HB-16 wire
-extension are NOT started.** No gameplay or wire-protocol change.
-**Uncommitted** — commit/push require explicit developer approval.
-**Date:** 2026-11-30. **Baseline:** commit `17276e07` (`main`).
+**Status: FIRST INCREMENTS IMPLEMENTED, COMMITTED AND PUSHED (`d4b592a3`);
+full HB-13 client refactor and HB-16 wire extension are NOT started.** No
+gameplay or wire-protocol change.
+**Date:** 2026-11-30. **Baseline:** commit `d4b592a3` (`main`).
 **Approval:** developer approved HB-13 and HB-16 on 2026-11-30.
 
 ## 1. What was implemented
@@ -52,7 +52,8 @@ in this run set.
 
 ## 5. Remaining decisions
 
-1. **Commit approval** — 3C.2 first increments are uncommitted.
+1. **Commit** — executed and pushed: `d4b592a3` on `main` (no tag); 3C.2 first
+   increments are no longer uncommitted.
 2. **HB-13 full refactor** — needs browser regression coverage and dedicated
    approval; plan in `CLIENT_COMPOSITION_REFACTOR.md`.
 3. **HB-16 wire extension** — needs capability negotiation + rollout approval;
@@ -65,4 +66,5 @@ in this run set.
 Commands: `npm run test:unit`; `npm run client:check`; `npm run tank:check`;
 `npm run inventory:check`; `npm run doctor`; `npm run build:web`; `npm run verify`;
 movement-replication scenario. Artifacts under `.artifacts/runs/<id>/report.json`
-(ignored). `data/bangbang.sqlite3` mtime unchanged; no commit/tag/push was made.
+(ignored). `data/bangbang.sqlite3` mtime unchanged; the change set was committed
+and pushed as `d4b592a3` after explicit developer approval (no tag).

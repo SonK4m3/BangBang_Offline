@@ -1,11 +1,11 @@
 # Phase 3C plan — extensibility and scale (approved scope)
 
 **Status: APPROVED 2026-11-30. 3C.1 committed/pushed (`17276e07`); 3C.2 first
-increments implemented (HB-13 composition guard + plan, HB-16 dev-only timing
-metadata + wire decision) and uncommitted; full HB-13 refactor and any HB-16 wire
+increments committed/pushed (`d4b592a3`: HB-13 composition guard + plan, HB-16
+dev-only timing metadata + wire decision); full HB-13 refactor and any HB-16 wire
 change remain decision-gated/not started.** No gameplay or protocol change is
 authorized without the decisions below. **Date:** 2026-11-30.
-**Baseline:** commit `17276e07` (`main`) plus the 3C.2 worktree.
+**Baseline:** commit `d4b592a3` (`main`).
 
 ## 1. Scope from the hardening backlog
 
@@ -76,6 +76,6 @@ updates, rollout/rollback and before/after pacing evidence.
 - [x] 3C scope approved 2026-11-30 ("approve 3C")
 - [x] HB-12 parity guard / HB-14 drain deadline / HB-15 budget / HB-17 record
 - [x] 3C.1 commit/push executed (`17276e07`)
-- [x] 3C.2 first increments implemented (composition guard, trace timing metadata)
+- [x] 3C.2 first increments implemented and committed (`d4b592a3`)
 - [ ] HB-13 full client composition refactor separately approved after regression coverage
 - [ ] HB-16 wire timing extension decision approved (dev metadata done; wire deferred)
