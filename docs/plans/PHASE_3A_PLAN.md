@@ -229,7 +229,7 @@ disposition is a developer decision (accept as debt recommended; optional small
 | Cross-document acceptance | Lead | COMPLETE | §13 below; numeric metrics normalized across audit documents |
 | 2026-11-30 review remediation | Lead | COMPLETE | backlog revision 2; Phase 2C reclassified; preflight gates PASS (`fe45b631…`, `5d91f28e…`, `7f107a7f…`, `02605f60…`); `docs/plans/PHASE_3B_PLAN.md` DRAFT awaiting approval |
 | Phase 3B.0 implementation | Lead | COMPLETE (2026-11-30) | `docs/PHASE_3B_0_REPORT.md`: 37 tracked tests PASS, report schema v2 measurement, docs reconciled, gates PASS (one verify flake retried); baseline committed `850c63ae`, tag `phase-3a-audit-baseline` pushed; 3B.1 not started |
-| Phase 3B.1 implementation | Lead | COMPLETE (2026-11-30, uncommitted) | `docs/PHASE_3B_1_REPORT.md`: HB-01/02/03; 53 unit tests PASS; doctor/build:web/verify/movement PASS after host-load retries (all failed attempts recorded); commit approval pending; 3B.2 not started |
+| Phase 3B.1 implementation | Lead | COMPLETE (2026-11-30, committed/pushed) | `docs/PHASE_3B_1_REPORT.md`: HB-01/02/03; 53 unit tests PASS; doctor/build:web/verify/movement PASS after host-load retries (all failed attempts recorded); commit `12d79ef4` pushed; 3B.2 not started |
 
 ## 12. Lead cross-cutting findings
 

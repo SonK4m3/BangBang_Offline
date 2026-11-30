@@ -1,11 +1,12 @@
 # Phase 3B.1 report — HTTP edge, bind boundary and authentication hardening
 
-**Status: IMPLEMENTED for the approved 3B.1 scope** (HB-01, HB-02, HB-03).
-No gameplay, protocol, architecture or dependency change; no Schema migration.
-**Uncommitted** — commit/push require explicit developer approval.
+**Status: IMPLEMENTED, COMMITTED AND PUSHED for the approved 3B.1 scope**
+(HB-01, HB-02, HB-03). No gameplay, protocol, architecture or dependency change;
+no Schema migration. Commit `12d79ef4` on `main` (developer approved
+commit/push; no tag added).
 **Phase 3B.2 was not started.**
-**Date:** 2026-11-30. **Baseline:** commit `850c63ae` (`main`) plus this
-uncommitted 3B.1 worktree.
+**Date:** 2026-11-30. **Baseline:** commit `12d79ef4` (`main`), on top of the
+`850c63ae` baseline plus this 3B.1 change set.
 
 ## 1. Executive summary
 
@@ -136,8 +137,8 @@ recorded in §6 and were host-load CDP/scene/snapshot timeouts.
 
 ## 8. Remaining blockers and decisions
 
-1. **Commit approval** — the 3B.1 changes are uncommitted; a reviewable commit
-   (and push) requires explicit developer approval.
+1. **Commit** — executed and pushed: `12d79ef4` on `main` (no tag); the changes
+   are no longer uncommitted.
 2. **Movement gate** — PASS after three host-load retries (§6–§7); the failed
    attempts are recorded. Re-run on a settled host for future gate confidence.
 3. **HB-11 deferral** (P1) and **Phase 2C disposition** remain open developer
@@ -162,4 +163,5 @@ Commands: `npm run test:unit`; `npm run doctor`; `npm run build:web`;
 scenario:run -- movement-replication` (final retry). Artifacts under
 `.artifacts/runs/<id>/report.json`; logs `.artifacts/phase3b1-*.log` (ignored).
 No production save was touched; bundled `data/bangbang.sqlite3` mtime unchanged;
-no commit/tag/push was made.
+the change set was committed and pushed as `12d79ef4` after explicit developer
+approval (no tag).

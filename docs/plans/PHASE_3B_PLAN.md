@@ -1,12 +1,12 @@
 # Phase 3B plan — hardening implementation
 
 **Status: APPROVED. Phase 3B.0 committed and pushed (`850c63ae`, tag
-`phase-3a-audit-baseline`); Phase 3B.1 implemented 2026-11-30 (uncommitted; see
-`docs/PHASE_3B_1_REPORT.md`). Phase 3B.2 has NOT started.**
+`phase-3a-audit-baseline`); Phase 3B.1 implemented, committed and pushed
+2026-11-30 (`12d79ef4`; see `docs/PHASE_3B_1_REPORT.md`). Phase 3B.2 has NOT
+started.**
 No production gameplay, protocol, architecture or dependency change is proposed
 before approval, and Phase 3B.2 must not start without its own approval.
-**Date:** 2026-11-30. **Baseline:** commit `850c63ae` (`main`) plus the
-uncommitted Phase 3B.1 hardening worktree.
+**Date:** 2026-11-30. **Baseline:** commit `12d79ef4` (`main`).
 **Companion:** `docs/audits/HARDENING_BACKLOG.md` (revision 2).
 
 ## 1. Purpose and approval gate
@@ -317,13 +317,13 @@ of a P0 defect (report immediately, do not remediate in 3B.0).
 | 8 | Docs reconciliation scope | Rewrite ROADMAP/CURRENT_STATE status as in §8 | Truthful docs; no behavior change |
 
 **Approval checklist:** Developer approved the 3B.0 start on 2026-11-30
-("approve 3B0") and then approved `commit and push`; developer approved 3B.1 on
-2026-11-30 and it is implemented (uncommitted). [x] plan/3B.0 approved
-[x] baseline commit execution approved/executed (`850c63ae`, tag
-`phase-3a-audit-baseline`, pushed) [x] test approach approved
-[x] measurement fields approved [x] 3B.1 approved/implemented (uncommitted;
-report pending commit approval) [ ] HB-11 deferral explicitly approved
-[ ] Phase 2C disposition chosen [ ] 3B.2 product decisions scheduled.
+("approve 3B0"), approved `commit and push`, then approved 3B.1 and its
+commit/push. [x] plan/3B.0 approved [x] baseline commit execution
+approved/executed (`850c63ae`, tag `phase-3a-audit-baseline`, pushed)
+[x] test approach approved [x] measurement fields approved
+[x] 3B.1 approved/implemented/committed (`12d79ef4` pushed)
+[ ] HB-11 deferral explicitly approved [ ] Phase 2C disposition chosen
+[ ] 3B.2 product decisions scheduled.
 
 ## 12. After approval — execution order and report
 
