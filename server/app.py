@@ -6,6 +6,7 @@ import os
 import json
 import ipaddress
 import logging
+import signal
 import sys
 import threading
 import time
@@ -35,6 +36,7 @@ from auth_store import Store
 from storage_import import initialize
 from storage import connection, SCHEMA_VERSION
 from server_logging import configure, get_logger, LEVELS
+import preview_config as preview
 
 log = get_logger('http')
 
@@ -210,6 +212,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _json(self, code: int, obj: dict, set_cookie: str | None = None, clear_cookie: bool = False) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        secure = '; Secure' if preview.cookie_secure(self) else ''
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=UTF-8")
         self.send_header("Cache-Control", "no-store")
@@ -217,12 +220,12 @@ class Handler(SimpleHTTPRequestHandler):
         if clear_cookie:
             self.send_header(
                 "Set-Cookie",
-                "bb_web_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+                "bb_web_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" + secure,
             )
         elif set_cookie:
             self.send_header(
                 "Set-Cookie",
-                f"bb_web_session={set_cookie}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax",
+                f"bb_web_session={set_cookie}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax" + secure,
             )
         self.end_headers()
         self.wfile.write(body)
@@ -359,13 +362,20 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400,dict(success=False,message=str(exc)))
         if path == "/api/login":
             origin = self.headers.get("Origin")
-            if origin is not None and not loopback_origin_allowed(origin):
+            if origin is not None and not (
+                    loopback_origin_allowed(origin) or preview.origin_allowed(origin)):
                 # A page from another site can reach loopback; provisioning and
-                # the local test account must stay same-origin only.
+                # the local test account must stay same-origin only. Preview
+                # deployments may explicitly allow their own public origin.
                 return self._json(403, dict(success=False, message='Nguồn yêu cầu không hợp lệ.'))
+            if preview.enabled() and not preview.login_attempt_allowed(preview.client_ip(self)):
+                return self._json(429, dict(success=False,
+                                            message='Quá nhiều lần đăng nhập. Thử lại sau.'))
             payload = self._read_json()
             peer = self.client_address[0] if getattr(self, 'client_address', None) else ''
-            local_peer = is_loopback_peer(peer)
+            # Preview deployments never provision or enable the local test account,
+            # even if a proxy makes the socket peer look local.
+            local_peer = is_loopback_peer(peer) and not preview.enabled()
             result = STORE.login(
                 str(payload.get("username") or ""), str(payload.get("password") or ""),
                 allow_create=local_peer, allow_local_test=local_peer)
@@ -488,6 +498,18 @@ def main(stop=None) -> None:
     parser.add_argument('--protocol-trace-file', type=Path,
                         help='Development-only protocol trace path. Requires a stop event.')
     args = parser.parse_args()
+    if stop is None and os.environ.get('BB_GRACEFUL_STOP', '').strip().lower() in (
+            '1', 'true', 'yes', 'on'):
+        # Container hosts stop the process with SIGTERM; convert it into the same
+        # bounded drain path used by owned development runs.
+        stop = threading.Event()
+
+        def _request_stop(signum, _frame):
+            log.warning('[http] stop signal received: %s', signum)
+            stop.set()
+
+        signal.signal(signal.SIGTERM, _request_stop)
+        signal.signal(signal.SIGINT, _request_stop)
     try:
         args.bind = validate_bind(args.bind, args.allow_non_loopback)
     except ValueError as exc:

@@ -31,6 +31,8 @@ import time
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
 
+import preview_config as preview
+
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 TCP_DESTINATION = ("127.0.0.1", 49119)
 MAX_FRAME = 1024 * 1024
@@ -123,9 +125,13 @@ def _same_origin(handler):
     host = handler.headers.get("Host", "")
     if not origin or not host:
         return False
+    # A preview deployment behind a TLS-terminating proxy can opt in to its own
+    # public origin; local runs keep the strict same-origin comparison.
+    if preview.enabled() and preview.origin_allowed(origin):
+        return True
     try:
         parsed = urlsplit(origin)
-        scheme = "https" if isinstance(handler.connection, ssl.SSLSocket) else "http"
+        scheme = preview.request_scheme(handler)
         return (parsed.scheme == scheme and parsed.netloc.lower() == host.lower()
                 and parsed.username is None and not parsed.path.rstrip("/")
                 and not parsed.query and not parsed.fragment)
