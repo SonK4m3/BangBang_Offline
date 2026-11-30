@@ -8,9 +8,10 @@ This is a navigation aid, not a complete bug list or security certification. Re-
 - The package does not support LAN/hosted operation merely by changing a bind address; browser secure-context requirements and deployment security are unresolved. See `README.md` and `docs/NETWORKING.md`.
 - `server/sixcube_server.py` is a large integration/dispatch module with per-connection session and lifecycle logic, so apparently local changes can cross many concerns.
 - The Sixcube codecs and message handlers are distributed across server and browser modules. The catalog in `docs/knowledge/protocol/MESSAGE_CATALOG.md` is intentionally limited to core scenarios; it is not exhaustive.
-- A minimum tracked characterization suite exists under `tests/` (Phase 3B.0,
+- A minimum tracked characterization suite exists under `tests/` (Phase 3B.0/3B.1,
   `npm run test:unit`) covering frame parsing, combat packet builders, storage
-  guards, checkpoint codec, browser frame parsing and snapshot comparator. There
+  guards, checkpoint codec, HTTP asset/bind guards, auth KDF/provisioning/throttle,
+  browser frame parsing and snapshot comparator. There
   is still no general unit/integration/gameplay/protocol suite: Phase 1 scripts
   and the Phase 2B scenarios remain the only live coverage of the bounded
   multiplayer path, and they do not cover all modes, tank abilities, economy or

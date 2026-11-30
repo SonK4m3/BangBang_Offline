@@ -1,4 +1,4 @@
-# Tests — Phase 3B.0 minimum characterization suite
+# Tests — tracked characterization suite (Phase 3B.0/3B.1)
 
 These are **characterization** tests: they pin the current behavior of small,
 high-risk boundaries so later hardening work can show an exact before/after
@@ -24,6 +24,8 @@ No package installation is needed: Python uses the bundled runtime
 | `tests/python/test_combat_protocol.py` | Combat packet byte layouts and stop conversion (`server/combat_protocol.py`) |
 | `tests/python/test_storage_guard.py` | SQLite schema-version guard, FK pragma, transaction and helpers (`server/storage.py`) — temp DBs only |
 | `tests/python/test_checkpoint_codec.py` | Data-only checkpoint accept/reject behavior (`server/battle_persistence.py`) |
+| `tests/python/test_http_security.py` | Asset-path confinement, TLS verification, JSON body bound, bind policy and loopback peer policy (`server/app.py`, `server/policy.py`, `server/sixcube_server.py`) — Phase 3B.1 |
+| `tests/python/test_auth_hardening.py` | PBKDF2 storage and legacy upgrade, explicit provisioning, login throttling and test-account gate (`server/auth_store.py`) — Phase 3B.1, temp DBs only |
 | `tests/node/test_frames.test.mjs` | Browser stream handshake/frame parsing (`www/html5/sixcube.js`) |
 | `tests/node/test_state_comparator.test.mjs` | Inspector identity/fallback/missing/tolerance semantics (`dev/inspector/state-comparator.mjs`) |
 

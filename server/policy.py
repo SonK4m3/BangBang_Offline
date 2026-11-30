@@ -16,11 +16,11 @@ POLICY = (
 )
 
 
-def _serve(port: int) -> None:
+def _serve(port: int, bind: str = "127.0.0.1") -> None:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        sock.bind(("0.0.0.0", port))
+        sock.bind((bind, port))
     except OSError as exc:
         log.exception("[policy] port %s bind failed", port)
         return
@@ -46,8 +46,8 @@ def _one(conn: socket.socket, addr, port: int) -> None:
             pass
 
 
-def start_policy_servers() -> None:
+def start_policy_servers(bind: str = "127.0.0.1") -> None:
     # 843 must answer instantly with the SAME XML as 41843 so Flash
     # does not wait 3s, connect :49119 too early, then FIN.
     for port in (843, 41843):
-        threading.Thread(target=_serve, args=(port,), daemon=True).start()
+        threading.Thread(target=_serve, args=(port, bind), daemon=True).start()

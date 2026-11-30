@@ -1,8 +1,9 @@
 # Current State
 
 **Historical audit date:** 2026-11-29 · **Audited revision:** `c1cf0f2` (`main`)
-**Current snapshot:** 2026-11-30 · committed HEAD `c1cf0f2` plus uncommitted
-Phase 1/2A/2B/3A/3B.0 work (program status below).
+**Current snapshot:** 2026-11-30 · committed HEAD `850c63ae` (Phase 1–3B.0
+baseline, tag `phase-3a-audit-baseline`) plus uncommitted Phase 3B.1 hardening
+work (program status below).
 
 ## Program status and worktree (2026-11-30)
 
@@ -13,12 +14,12 @@ Phase 1/2A/2B/3A/3B.0 work (program status below).
 | Phase 2B — runtime inspection/playtesting | ACCEPTED 2026-11-29 with AC-2B-41 explicit waiver |
 | Phase 2C — autonomous workflow | NOT COMPLETE: implementation artifacts and plan/report documentation missing; no uncommitted/lost 2C work found; review BLOCKED |
 | Phase 3A — architecture/technical audit | COMPLETE 2026-11-29 (read-only); see `docs/audits/` |
-| Phase 3B — hardening | 3B.0 approved and implemented 2026-11-30: tests, measurement fields, documentation reconciliation; 3B.1 not started |
+| Phase 3B — hardening | 3B.0 committed 2026-11-30 (`850c63ae`, tag `phase-3a-audit-baseline`); 3B.1 (HTTP edge + bind + auth hardening) implemented 2026-11-30, uncommitted; 3B.2 not started |
 
-The committed HEAD is still the 2026-11-22 clone commit; all Phase 1–3B.0 work
-lives in the worktree until a developer-approved baseline commit is executed.
-Verification evidence is under `.artifacts/runs/` (ignored/private) and in the
-phase reports; the master prompt `AGENTS.md` is the entry point.
+The committed HEAD is `850c63ae` (Phase 1–3B.0 baseline); the Phase 3B.1 changes
+are uncommitted until a developer-approved commit. Verification evidence is under
+`.artifacts/runs/` (ignored/private) and in the phase reports; the master prompt
+`AGENTS.md` is the entry point.
 
 ## Project identity
 

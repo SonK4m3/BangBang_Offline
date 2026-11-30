@@ -15,7 +15,7 @@ import unicodedata
 import account_lifecycle as lifecycle
 import characters
 import storage
-from auth_store import hash_pw
+from auth_store import password_record
 from mail_rewards import RewardError
 
 REQUEST_ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
@@ -302,11 +302,11 @@ def execute(body, key, proof_check):
                 if action == 'delete' and body.get('confirmation') != 'XOA ' + username:
                     raise AccountError('account_confirmation_required', 'Gõ đúng XOA và tên đăng nhập để xác nhận xóa mềm.', status=400)
                 if action == 'create':
-                    salt = secrets.token_hex(8)
-                    db.execute('INSERT INTO users VALUES(?,?,?,?)', (username, salt, hash_pw(payload['password'], salt), int(time.time())))
+                    salt, stored = password_record(payload['password'])
+                    db.execute('INSERT INTO users VALUES(?,?,?,?)', (username, salt, stored, int(time.time())))
                 elif action == 'password':
-                    salt = secrets.token_hex(8)
-                    db.execute('UPDATE users SET salt=?,pw=? WHERE username=?', (salt, hash_pw(payload['password'], salt), username))
+                    salt, stored = password_record(payload['password'])
+                    db.execute('UPDATE users SET salt=?,pw=? WHERE username=?', (salt, stored, username))
                 else:
                     db.execute('INSERT INTO admin_account_deleted_v1 VALUES(?,?,?,?,?) ON CONFLICT(username) DO UPDATE SET '
                                'profile_id=excluded.profile_id,deleted=excluded.deleted,changed_at=excluded.changed_at,request_id=excluded.request_id',

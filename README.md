@@ -81,6 +81,13 @@ File khóa tự được tạo ở lần chạy đầu. Nếu chưa thấy file,
 3. Đăng nhập tài khoản mới trong game ít nhất một lần để tạo nhân vật.
 4. Quay lại web buff và tìm nhân vật nếu muốn gửi đồ cho tài khoản đó.
 
+### Bảo mật đăng nhập (bản local)
+
+- Mật khẩu được lưu bằng PBKDF2-HMAC-SHA256 có salt riêng. Tài khoản tạo từ bản cũ (SHA-256) vẫn đăng nhập được và tự nâng cấp sang chuẩn mới ở lần đăng nhập kế tiếp; không cần đổi mật khẩu.
+- Tự tạo tài khoản khi đăng nhập lần đầu chỉ áp dụng cho kết nối từ chính máy chạy server (loopback). Tài khoản cho máy khác nên tạo qua web buff.
+- Tài khoản test `1` (mật khẩu ngắn) chỉ dùng được từ loopback; không dùng cho môi trường chia sẻ.
+- Sau 5 lần đăng nhập sai trong 5 phút cho cùng một tên, tên đó bị tạm chặn trong bộ nhớ; tự mở lại sau thời gian trên. Không có khóa vĩnh viễn hay ghi ra đĩa.
+
 ### Gửi đồ hoặc tiền
 
 1. Chọn đúng **người nhận**.
@@ -133,6 +140,8 @@ Tài khoản, túi đồ và tiến độ được lưu trong **data/bangbang.sq
 ### Đổi địa chỉ bind thôi có đủ không?
 
 Chưa đủ. Client lấy địa chỉ WebSocket theo trang đang mở, nên không bị cố định vào localhost. Nhưng game còn dùng `crypto.subtle` để kiểm tra tài nguyên và `crypto.randomUUID` cho một số thao tác. Các chức năng này cần môi trường trình duyệt an toàn: localhost được chấp nhận, còn địa chỉ dạng `http://192.168.1.10:19083` thông thường thì không. Vì vậy đổi sang `--bind 0.0.0.0` và mở cổng có thể giúp máy khác mở trang, nhưng game vẫn có thể lỗi nạp tài nguyên, giao diện hoặc giao dịch. Xem [quy định Web Crypto của trình duyệt](https://developer.mozilla.org/en-US/docs/Web/API/Crypto).
+
+Từ bản hardening Phase 3B.1, khi tự chạy `server/app.py`, địa chỉ bind mặc định là `127.0.0.1`; muốn bind rộng hơn phải thêm cờ `--allow-non-loopback` một cách có ý thức. Cờ này không biến bản đóng gói thành cấu hình LAN được hỗ trợ — các điều kiện HTTPS/an toàn ở trên vẫn phải giải quyết trước.
 
 Kết nối qua Radmin VPN/ZeroTier cũng không tự giải quyết yêu cầu này nếu trình duyệt vẫn truy cập bằng HTTP qua IP mạng.
 

@@ -50,10 +50,11 @@ For development, stop the server and copy the database to an isolated directory.
 
 ## Unit tests and run measurements
 
-`npm run test:unit` runs the tracked Phase 3B.0 characterization suite: Python
+`npm run test:unit` runs the tracked Phase 3B.0/3B.1 characterization suite: Python
 stdlib `unittest` (`tests/python/`) and the Node built-in runner
 (`tests/node/`). The suite pins frame parsing, combat packet bytes, storage
-guards, checkpoint accept/reject behavior, browser frame parsing and snapshot
+guards, checkpoint accept/reject behavior, HTTP asset/bind guards, auth
+KDF/provisioning/throttle behavior, browser frame parsing and snapshot
 comparator semantics. It is deliberately bounded: see `tests/README.md` for
 scope and limitations. No package installation or extra dependency is needed.
 Python tests use the bundled runtime and temporary databases only; they never

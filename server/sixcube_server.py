@@ -1883,7 +1883,7 @@ def _client_handler(conn: socket.socket, addr, stop=None, cleanup_errors=None) -
         log.info(f"[sixcube] {addr} [{role}] closed (init={saw_init_net})")
 
 
-def _serve(bind="0.0.0.0", ready=None, stop=None, cleanup_errors=None) -> None:
+def _serve(bind="127.0.0.1", ready=None, stop=None, cleanup_errors=None) -> None:
     global GATE_TEMPLATES
     from cpp_backend import initialize as initialize_acceleration
     initialize_acceleration()
@@ -1938,7 +1938,7 @@ def _serve(bind="0.0.0.0", ready=None, stop=None, cleanup_errors=None) -> None:
         worker.join()
 
 
-def start_sixcube(bind="0.0.0.0", stop=None, cleanup_errors=None):
+def start_sixcube(bind="127.0.0.1", stop=None, cleanup_errors=None):
     # Fail required-cpp mode synchronously, before launching a daemon thread.
     from cpp_backend import initialize as initialize_acceleration
     initialize_acceleration()

@@ -4,13 +4,14 @@ from __future__ import annotations
 import argparse
 import os
 import json
+import ipaddress
 import logging
 import sys
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse
 
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
@@ -36,6 +37,77 @@ from storage import connection, SCHEMA_VERSION
 from server_logging import configure, get_logger, LEVELS
 
 log = get_logger('http')
+
+DEFAULT_BIND = '127.0.0.1'
+LOOPBACK_BINDS = frozenset(('127.0.0.1', 'localhost', '::1'))
+ASSET_MIRROR = 'https://netzone.id.vn'
+ASSET_MAX_BYTES = 32 * 1024 * 1024
+MAX_JSON_BODY = 64 * 1024
+
+
+def validate_bind(bind, allow_non_loopback=False):
+    """Return a bind address; refuse broader binds without explicit opt-in."""
+    value = str(bind or '').strip()
+    if not value:
+        raise ValueError('--bind requires an address')
+    if value in LOOPBACK_BINDS or value.startswith('127.'):
+        return value
+    if allow_non_loopback:
+        return value
+    raise ValueError('Use --allow-non-loopback to bind beyond loopback')
+
+
+def bounded_body_length(value):
+    """Parse Content-Length; None means invalid or above the JSON body bound."""
+    text = str(value or '').strip()
+    if not text:
+        return 0
+    try:
+        length = int(text)
+    except ValueError:
+        return None
+    return length if 0 <= length <= MAX_JSON_BODY else None
+
+
+def safe_asset_path(request_path):
+    """Resolve a request path under WWW, or None when it escapes the tree."""
+    raw = str(request_path or '')
+    if not raw.startswith('/') or '\x00' in raw or '\\' in raw:
+        return None
+    try:
+        decoded = unquote(raw)
+        candidate = (WWW / decoded.lstrip('/')).resolve()
+        candidate.relative_to(WWW.resolve())
+    except (OSError, ValueError):
+        return None
+    return candidate
+
+
+def asset_ssl_context():
+    """TLS context for the optional asset mirror; verification stays enabled."""
+    import ssl
+    return ssl.create_default_context()
+
+
+def asset_mirror_url(request_path):
+    path = str(request_path or '')
+    if not path.startswith('/'):
+        path = '/' + path
+    return ASSET_MIRROR + quote(path, safe="/%:@!$&'()*+,;=-._~")
+
+
+def is_loopback_peer(value):
+    """True for loopback peers; used for explicit local provisioning policy."""
+    text = str(value or '').strip()
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        return text.lower() == 'localhost'
+    if address.is_loopback:
+        return True
+    mapped = getattr(address, 'ipv4_mapped', None)
+    return bool(mapped and mapped.is_loopback)
+
 
 STORE = Store()
 
@@ -102,7 +174,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
+        raw_length = self.headers.get("Content-Length")
+        n = bounded_body_length(raw_length)
+        if n is None:
+            # Do not buffer unbounded or malformed JSON bodies.
+            log.warning('[http] rejected JSON body length %r', raw_length)
+            self.close_connection = True
+            return {}
         raw = self.rfile.read(n) if n else b"{}"
         try:
             return json.loads(raw.decode("utf-8") or "{}")
@@ -158,33 +236,46 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
             return super().do_GET()
 
-        file_path = WWW / path.lstrip("/")
+        file_path = safe_asset_path(path)
+        if file_path is None:
+            # Refuse paths that resolve outside www/ instead of touching the disk.
+            return self.send_error(404)
         if not file_path.exists():
-            # Dynamically fetch & cache any missing asset from netzone mirror
+            # Dynamically fetch & cache a missing asset from the netzone mirror.
+            # This is disabled in development, confined to www/, uses a verified
+            # TLS context and never caches more than ASSET_MAX_BYTES.
             if os.environ.get("BB_LOCAL_ASSETS_ONLY") != "1" and (
                 path.startswith("/rez/") or path.endswith((".swf", ".png", ".jpg", ".dat", ".cub", ".xml"))
             ):
                 try:
                     import urllib.request
-                    import ssl
-                    ctx = ssl.create_default_context()
-                    ctx.check_hostname = False
-                    ctx.verify_mode = ssl.CERT_NONE
-                    upstream_url = f"https://netzone.id.vn{path}"
-                    req = urllib.request.Request(upstream_url, headers={"User-Agent": "Mozilla/5.0 BB-private-mirror"})
-                    with urllib.request.urlopen(req, context=ctx, timeout=5) as resp:
-                        if resp.status == 200:
-                            data = resp.read()
-                            file_path.parent.mkdir(parents=True, exist_ok=True)
-                            file_path.write_bytes(data)
-                            log.info(f"[http] Proxy-cached {path} ({len(data)} bytes) from netzone")
-                            self.send_response(200)
-                            ctype = self.guess_type(str(file_path))
-                            self.send_header("Content-Type", ctype)
-                            self.send_header("Content-Length", str(len(data)))
-                            self.end_headers()
-                            self.wfile.write(data)
-                            return
+                    request = urllib.request.Request(
+                        asset_mirror_url(path),
+                        headers={"User-Agent": "Mozilla/5.0 BB-private-mirror"})
+                    with urllib.request.urlopen(request, context=asset_ssl_context(), timeout=5) as response:
+                        if response.status == 200:
+                            declared = response.headers.get("Content-Length")
+                            try:
+                                declared_bytes = int(declared) if declared else None
+                            except ValueError:
+                                declared_bytes = None
+                            if declared_bytes is not None and declared_bytes > ASSET_MAX_BYTES:
+                                log.warning(f"[http] Mirror asset exceeds cap for {path}; skipped")
+                            else:
+                                data = response.read(ASSET_MAX_BYTES + 1)
+                                if len(data) > ASSET_MAX_BYTES:
+                                    log.warning(f"[http] Mirror asset exceeds cap for {path}; skipped")
+                                else:
+                                    file_path.parent.mkdir(parents=True, exist_ok=True)
+                                    file_path.write_bytes(data)
+                                    log.info(f"[http] Proxy-cached {path} ({len(data)} bytes) from netzone")
+                                    self.send_response(200)
+                                    ctype = self.guess_type(str(file_path))
+                                    self.send_header("Content-Type", ctype)
+                                    self.send_header("Content-Length", str(len(data)))
+                                    self.end_headers()
+                                    self.wfile.write(data)
+                                    return
                 except Exception:
                     pass
 
@@ -220,7 +311,11 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400,dict(success=False,message=str(exc)))
         if path == "/api/login":
             payload = self._read_json()
-            result = STORE.login(str(payload.get("username") or ""), str(payload.get("password") or ""))
+            peer = self.client_address[0] if getattr(self, 'client_address', None) else ''
+            local_peer = is_loopback_peer(peer)
+            result = STORE.login(
+                str(payload.get("username") or ""), str(payload.get("password") or ""),
+                allow_create=local_peer, allow_local_test=local_peer)
             if result.get("success"):
                 cookie = result.pop("cookie")
                 return self._json(200, result, set_cookie=cookie)
@@ -243,7 +338,8 @@ class Server(ThreadingHTTPServer):
         log.exception('[http] Request failed from %s', client_address)
 
 
-def start_side_servers(html5_local=False, native_port=49119, stop=None, cleanup_errors=None):
+def start_side_servers(html5_local=False, native_port=49119, stop=None, cleanup_errors=None,
+                       bind=DEFAULT_BIND):
     from policy import start_policy_servers
     from sixcube_server import start_sixcube
 
@@ -253,8 +349,8 @@ def start_side_servers(html5_local=False, native_port=49119, stop=None, cleanup_
         html5_bridge.TCP_DESTINATION = ("127.0.0.1", native_port)
         return start_sixcube(bind="127.0.0.1", stop=stop, cleanup_errors=cleanup_errors)
     else:
-        start_policy_servers()
-        start_sixcube()
+        start_policy_servers(bind)
+        start_sixcube(bind=bind)
 
 
 def start_https(bind: str, port: int) -> None:
@@ -321,7 +417,10 @@ def main(stop=None) -> None:
     parser.add_argument("--native-port", type=int, default=49119)
     parser.add_argument("--port", type=int, default=18083)
     parser.add_argument("--https-port", type=int, default=18443)
-    parser.add_argument("--bind", default="0.0.0.0")
+    parser.add_argument("--bind", default=DEFAULT_BIND,
+                        help="HTTP bind address; loopback by default")
+    parser.add_argument("--allow-non-loopback", action="store_true",
+                        help="Explicitly permit binding beyond loopback (unsupported deployment mode)")
     parser.add_argument('--enable-admin-buff', action='store_true',
                         help='Explicitly enable loopback-only gift-mail admin; never grants on startup')
     parser.add_argument('--admin-key-file', type=Path,
@@ -333,6 +432,10 @@ def main(stop=None) -> None:
     parser.add_argument('--protocol-trace-file', type=Path,
                         help='Development-only protocol trace path. Requires a stop event.')
     args = parser.parse_args()
+    try:
+        args.bind = validate_bind(args.bind, args.allow_non_loopback)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.inspector_file or args.protocol_trace_file:
         if stop is None or args.bind != '127.0.0.1' or not args.html5_local:
             parser.error('Inspection requires an owned loopback development server.')
@@ -359,7 +462,8 @@ def main(stop=None) -> None:
         print('[admin] Local gift-mail admin: http://127.0.0.1:' + str(args.port) + '/admin/buff/')
         print('[admin] Operator key file (open locally, never share): ' + str(key_path))
     cleanup_errors = [] if stop is not None else None
-    native = start_side_servers(args.html5_local, args.native_port, stop, cleanup_errors)
+    native = start_side_servers(args.html5_local, args.native_port, stop, cleanup_errors,
+                                bind=args.bind)
     inspector = None
     if args.inspector_file is not None:
         if stop is None:

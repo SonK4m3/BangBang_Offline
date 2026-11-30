@@ -1,12 +1,12 @@
-# Phase 3B plan — hardening implementation (DRAFT for developer approval)
+# Phase 3B plan — hardening implementation
 
-**Status: APPROVED 2026-11-30 and Phase 3B.0 executed — see
-`docs/PHASE_3B_0_REPORT.md`. The Git baseline commit has not been executed
-(proposal only, pending commit approval). Phase 3B.1 has NOT started.**
+**Status: APPROVED. Phase 3B.0 committed and pushed (`850c63ae`, tag
+`phase-3a-audit-baseline`); Phase 3B.1 implemented 2026-11-30 (uncommitted; see
+`docs/PHASE_3B_1_REPORT.md`). Phase 3B.2 has NOT started.**
 No production gameplay, protocol, architecture or dependency change is proposed
-before approval, and Phase 3B.1 must not start.
-**Date:** 2026-11-30. **Baseline:** `c1cf0f2b` (`main`) plus the uncommitted
-Phase 1/2A/2B/3A worktree (7 modified tracked files, 53 untracked paths).
+before approval, and Phase 3B.2 must not start without its own approval.
+**Date:** 2026-11-30. **Baseline:** commit `850c63ae` (`main`) plus the
+uncommitted Phase 3B.1 hardening worktree.
 **Companion:** `docs/audits/HARDENING_BACKLOG.md` (revision 2).
 
 ## 1. Purpose and approval gate
@@ -313,15 +313,17 @@ of a P0 defect (report immediately, do not remediate in 3B.0).
 | 4 | Dev-only measurement fields | Additive report schema v2 fields | Measurement-first basis for HB-09; no gameplay effect |
 | 5 | **HB-11 deferral** | Defer the P1 handler-seam refactor until characterization coverage and demonstrated feature-development need exist | P1 recorded as deferred; un-defer later via backlog conditions |
 | 6 | Phase 2C disposition | Accept as process debt for now (underlying 1/2A/2B capabilities exist); optionally scope a small replacement in 3C | No Phase 2C work in 3B.0 |
-| 7 | 3B.1 product policy (later) | Decide auth KDF/provisioning/test-account/loopback exposure scope before HB-03 | Required before 3B.1 |
+| 7 | 3B.1 product policy | **Recorded 2026-11-30 for 3B.1:** PBKDF2-HMAC-SHA256 (200k) with transparent legacy upgrade; auto-provision only for loopback peers; test account loopback-gated; in-memory 5-failures/300 s throttle; loopback bind default with explicit `--allow-non-loopback` opt-in | Implemented in 3B.1; see `docs/PHASE_3B_1_REPORT.md` |
 | 8 | Docs reconciliation scope | Rewrite ROADMAP/CURRENT_STATE status as in §8 | Truthful docs; no behavior change |
 
 **Approval checklist:** Developer approved the 3B.0 start on 2026-11-30
-("approve 3B0") and then approved `commit and push`. [x] plan/3B.0 approved
+("approve 3B0") and then approved `commit and push`; developer approved 3B.1 on
+2026-11-30 and it is implemented (uncommitted). [x] plan/3B.0 approved
 [x] baseline commit execution approved/executed (`850c63ae`, tag
 `phase-3a-audit-baseline`, pushed) [x] test approach approved
-[x] measurement fields approved [ ] HB-11 deferral explicitly approved
-[ ] Phase 2C disposition chosen [ ] 3B.1 product decisions scheduled.
+[x] measurement fields approved [x] 3B.1 approved/implemented (uncommitted;
+report pending commit approval) [ ] HB-11 deferral explicitly approved
+[ ] Phase 2C disposition chosen [ ] 3B.2 product decisions scheduled.
 
 ## 12. After approval — execution order and report
 
