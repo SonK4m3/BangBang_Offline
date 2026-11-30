@@ -1,11 +1,12 @@
 # Phase 3B.2 report — worker backpressure, framing policy and lifecycle bounds
 
-**Status: IMPLEMENTED for the approved 3B.2 scope** (HB-04, HB-08, HB-14
-server-side slice). No gameplay, protocol semantics, SQLite schema or dependency
-change. **Uncommitted** — commit/push require explicit developer approval.
+**Status: IMPLEMENTED, COMMITTED AND PUSHED for the approved 3B.2 scope**
+(HB-04, HB-08, HB-14 server-side slice). No gameplay, protocol semantics, SQLite
+schema or dependency change. Commit `b4af0b73` on `main` (developer approved
+commit/push; no tag added).
 **Phase 3B.3 was not started.**
-**Date:** 2026-11-30. **Baseline:** commit `12d79ef4` (`main`) plus this
-uncommitted 3B.2 worktree.
+**Date:** 2026-11-30. **Baseline:** commit `b4af0b73` (`main`), on top of
+`12d79ef4` plus this 3B.2 change set.
 
 ## 1. Executive summary
 
@@ -104,8 +105,8 @@ this time. The browser gates remain sensitive to host load (recorded in the
 
 ## 7. Remaining blockers and decisions
 
-1. **Commit approval** — the 3B.2 changes are uncommitted; commit/push require
-   explicit developer approval.
+1. **Commit** — executed and pushed: `b4af0b73` on `main` (no tag); the changes
+   are no longer uncommitted.
 2. **HB-14 browser reconnect scenario** — deferred with the reason above; no
    server-side behavior is blocked by it.
 3. **HB-11 deferral** (P1) and **Phase 2C disposition** remain open developer
@@ -129,4 +130,5 @@ Commands: `npm run test:unit`; `npm run doctor`; `npm run build:web`;
 scenario:run -- movement-replication`. Artifacts under
 `.artifacts/runs/<id>/report.json`; logs `.artifacts/phase3b2-*.log` (ignored).
 No production save was touched; bundled `data/bangbang.sqlite3` mtime unchanged;
-no commit/tag/push was made.
+the change set was committed and pushed as `b4af0b73` after explicit developer
+approval (no tag).

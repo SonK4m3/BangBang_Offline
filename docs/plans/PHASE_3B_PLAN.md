@@ -2,11 +2,11 @@
 
 **Status: APPROVED. Phase 3B.0 committed and pushed (`850c63ae`, tag
 `phase-3a-audit-baseline`); Phase 3B.1 committed and pushed (`12d79ef4`);
-Phase 3B.2 implemented 2026-11-30 (uncommitted; see
+Phase 3B.2 committed and pushed (`b4af0b73`; see
 `docs/PHASE_3B_2_REPORT.md`). Phase 3B.3 has NOT started.**
 No production gameplay, protocol, architecture or dependency change is proposed
 before approval, and Phase 3B.3 must not start without its own approval.
-**Date:** 2026-11-30. **Baseline:** commit `12d79ef4` (`main`).
+**Date:** 2026-11-30. **Baseline:** commit `b4af0b73` (`main`).
 **Companion:** `docs/audits/HARDENING_BACKLOG.md` (revision 2).
 
 ## 1. Purpose and approval gate
