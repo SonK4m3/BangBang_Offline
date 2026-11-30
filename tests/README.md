@@ -1,0 +1,38 @@
+# Tests — Phase 3B.0 minimum characterization suite
+
+These are **characterization** tests: they pin the current behavior of small,
+high-risk boundaries so later hardening work can show an exact before/after
+diff. They do not claim gameplay, protocol, persistence, concurrency or browser
+coverage beyond the listed files, and they are not a coverage percentage.
+
+## Commands
+
+```powershell
+npm run test:unit       # Python + Node
+npm run test:unit:py    # Python stdlib unittest only
+npm run test:unit:node  # Node built-in test runner only
+```
+
+No package installation is needed: Python uses the bundled runtime
+(`runtime/python/python.exe`) and Node uses the installed Node 24 runner.
+
+## Scope
+
+| File | Boundary |
+| --- | --- |
+| `tests/python/test_frames.py` | Sixcube frame encode/reassembly and policy-probe handling (`server/sixcube_server.py`) |
+| `tests/python/test_combat_protocol.py` | Combat packet byte layouts and stop conversion (`server/combat_protocol.py`) |
+| `tests/python/test_storage_guard.py` | SQLite schema-version guard, FK pragma, transaction and helpers (`server/storage.py`) — temp DBs only |
+| `tests/python/test_checkpoint_codec.py` | Data-only checkpoint accept/reject behavior (`server/battle_persistence.py`) |
+| `tests/node/test_frames.test.mjs` | Browser stream handshake/frame parsing (`www/html5/sixcube.js`) |
+| `tests/node/test_state_comparator.test.mjs` | Inspector identity/fallback/missing/tolerance semantics (`dev/inspector/state-comparator.mjs`) |
+
+## Deliberate limits
+
+- No server, browser, database file, network or `data/bangbang.sqlite3` access.
+- Python tests import server modules read-only; any native-accelerator log lines
+  on stderr are expected and do not affect results.
+- Node imports the browser ES module via Node 24 syntax detection; a
+  `MODULE_TYPELESS_PACKAGE_JSON` warning is expected.
+- Full protocol/domain/concurrency/gameplay coverage remains a Phase 3B/3C gap
+  tracked in `docs/audits/HARDENING_BACKLOG.md`.

@@ -7,6 +7,7 @@ connection crosses a thread boundary. A disconnected last player pauses the
 room's clock; reconnect attaches to the same arena rather than cloning it.
 """
 from collections import deque, OrderedDict
+from itertools import islice
 from copy import deepcopy
 from dataclasses import dataclass, field
 import json
@@ -28,6 +29,53 @@ QUEUE_BYTES = 4 * 1024 * 1024
 DDL = ('CREATE TABLE IF NOT EXISTS multiplayer_matches ('
        'room_id INTEGER PRIMARY KEY,match_uuid TEXT UNIQUE NOT NULL,phase TEXT NOT NULL,'
        'state TEXT NOT NULL,arena TEXT,updated_ms INTEGER NOT NULL)')
+
+_TRACE_LOCK = threading.Lock()
+_TRACE_EVENTS = deque(maxlen=1024)
+_TRACE_ENABLED = False
+_TRACE_SEQUENCE = 0
+_TRACE_TOTAL = 0
+_TRACE_MAX_EVENTS = 1024
+
+
+def configure_protocol_trace(enabled):
+    global _TRACE_ENABLED
+    _TRACE_ENABLED = bool(enabled)
+
+
+def _trace_event(*, direction, message_id, match=None, profile=None, actor_id=None,
+                 source='server-worker', transport='sixcube-internal'):
+    """Write bounded movement metadata when an owned dev run enabled tracing."""
+    global _TRACE_SEQUENCE, _TRACE_TOTAL
+    if not _TRACE_ENABLED or int(message_id) not in (501, 1554, 1564):
+        return
+    with _TRACE_LOCK:
+        if _TRACE_TOTAL >= _TRACE_MAX_EVENTS:
+            return
+        _TRACE_SEQUENCE += 1
+        _TRACE_TOTAL += 1
+        event = {
+            'schemaVersion': 1,
+            'eventId': 'protocol-%06d' % _TRACE_SEQUENCE,
+            'timestampMs': time.time_ns() // 1_000_000,
+            'source': source,
+            'direction': direction,
+            'transport': transport,
+            'messageType': ('C%d' if message_id == 501 else 'S%d') % int(message_id),
+            'decodeStatus': 'verified',
+            'matchId': match.state.get('battle', {}).get('match_uuid') if match else None,
+            'actorId': actor_id,
+            'profileId': int(profile) if profile is not None else None,
+        }
+        _TRACE_EVENTS.append(event)
+
+
+def drain_protocol_trace():
+    """Copy and clear the bounded trace ring for an explicitly enabled dev writer."""
+    with _TRACE_LOCK:
+        values = list(_TRACE_EVENTS)
+        _TRACE_EVENTS.clear()
+    return values
 
 
 def _json(value):
@@ -460,6 +508,85 @@ class BattleService:
             value=self._statuses.get(int(profile))
             return dict(value) if value is not None else None
 
+    def inspector_snapshot(self):
+        """Return a bounded, worker-owned read-only view for local diagnostics.
+
+        The request is serialized through the shared battle worker so arena
+        actors and checkpoint state are never read concurrently from a GATE
+        thread.  Only presentation-safe metadata and actor attributes are
+        copied.  This method is intentionally not exposed through production
+        HTTP handlers.
+        """
+        # Observation must not lazily start the shared worker.  Starting it
+        # would run recovery and mutate checkpoints merely because a caller
+        # requested a baseline before a match exists.
+        with self._guard:
+            thread = self._thread
+            closed = self._closed.is_set()
+        if thread is None or closed:
+            return {
+                'schemaVersion': 1, 'source': 'server',
+                'capturedAtMs': time.time_ns() // 1_000_000,
+                'worker': {'name': 'shared-battle', 'state': 'stopped'},
+                'matches': [], 'runtimeErrors': [],
+            }
+        # A diagnostic request must neither start recovery nor wait behind shutdown.
+        done, result = threading.Event(), []
+        try:
+            self._commands.put_nowait(('inspector_snapshot', (), done, result))
+        except queue.Full:
+            raise RuntimeError('inspector queue full') from None
+        if not done.wait(1) or not result or not result[0][0]:
+            raise RuntimeError('inspector unavailable')
+        return result[0][1]
+
+    def _inspector_snapshot(self):
+        captured_at = time.time_ns() // 1_000_000
+        matches = []
+        for match in islice(self.matches.values(), 32):
+            arena = match.arena
+            actors = []
+            profiles_by_object = {int(object_id): int(profile_id)
+                                  for profile_id, object_id in match.objects.items()}
+            if arena is not None:
+                now = match.clock()
+                for actor in islice(arena.actors.values(), 128):
+                    position = actor.position_at(now)
+                    info = actor.info
+                    actors.append({
+                        'id': int(actor.id),
+                        'profileId': profiles_by_object.get(int(actor.id)),
+                        'accountId': info.get('human_profile_id', info.get('acct_id')),
+                        'camp': int(actor.camp),
+                        'position': {'x': float(position[0]), 'y': float(position[1])},
+                        'stateType': 'authoritative',
+                        'alive': bool(actor.alive),
+                        'tankId': info.get('tank_id'),
+                        'hp': int(actor.hp),
+                        'inRoom': info.get('in_room'),
+                    })
+            matches.append({
+                'id': match.state.get('battle', {}).get('match_uuid'),
+                'roomId': int(match.room_id),
+                'sceneId': int(match.arena.scene_id) if arena is not None else None,
+                'mapId': match.state.get('battle', {}).get('map_id'),
+                'status': match.phase,
+                'ticks': int(match.ticks),
+                'connectedProfiles': sorted(int(value) for value in match.connected),
+                'enteredProfiles': sorted(int(value) for value in match.entered),
+                'actors': actors,
+                'actorsTruncated': arena is not None and len(arena.actors) > len(actors),
+                'runtimeError': {'present': True, 'kind': 'simulation_error'} if match.error else None,
+            })
+        return {
+            'schemaVersion': 1,
+            'source': 'server',
+            'capturedAtMs': captured_at,
+            'worker': {'name': 'shared-battle', 'state': 'running' if self._thread and self._thread.is_alive() else 'stopped'},
+            'matches': matches,
+            'runtimeErrors': [match['runtimeError'] for match in matches if match['runtimeError']],
+        }
+
     def _clear_mailbox(self,match,profile):
         with self._mail_lock:
             mail=match.mailboxes[profile]
@@ -612,6 +739,8 @@ class BattleService:
         if mid==503:
             scene,target,slot=struct.unpack_from('<IIB',payload)
             if (target and target not in match.arena.actors) or slot not in (0,1,2,4,10):return
+        _trace_event(direction='inbound', message_id=mid, match=match,
+                     profile=profile, actor_id=match.objects.get(profile))
         if match.error:raise ValueError('Phòng đang chờ lưu dữ liệu. Hãy thử lại.')
         if len(match.inputs)>=256:raise ValueError('Quá nhiều thao tác trong một nhịp phòng.')
         # All participants submit to one native20ms input frame. One world
@@ -756,6 +885,10 @@ class BattleService:
         for ident in waiting:self._queue_for(match,ident,self._snapshot_packets(match,ident))
 
     def _fanout(self,match,packets,*,loading=False):
+        if _TRACE_ENABLED:
+            for packet in packets:
+                if isinstance(packet, tuple) and len(packet) == 2:
+                    _trace_event(direction='outbound', message_id=packet[0], match=match)
         for ident in match.connected-match.left:
             if not loading and ident not in match.initialized:continue
             self._queue_for(match,ident,packets)
@@ -904,11 +1037,15 @@ class BattleService:
         match.phase=phase;match.left.update(match.states)
         self.matches.pop(match.room_id,None)
 
-    def close(self):
+    def close(self, *, require_clean=False):
         self._closed.set()
         thread=self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=15)
+            if require_clean and thread.is_alive():
+                raise RuntimeError('Shared battle worker did not stop')
+        if require_clean and self._startup_error is not None:
+            raise RuntimeError('Shared battle worker failed') from self._startup_error
 
 
 service = BattleService()

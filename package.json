@@ -1,0 +1,30 @@
+{
+  "name": "bangbang-offline-dev",
+  "private": true,
+  "engines": {"node": ">=24"},
+  "scripts": {
+    "doctor": "node dev/bootstrap.mjs doctor",
+    "setup": "node dev/bootstrap.mjs setup",
+    "dev:editor": "node dev/bootstrap.mjs dev:editor",
+    "dev:open": "node dev/bootstrap.mjs dev:editor",
+    "dev:server": "node dev/bootstrap.mjs dev:server",
+    "dev:web": "node dev/bootstrap.mjs dev:web",
+    "dev:client": "node dev/bootstrap.mjs dev:client",
+    "dev:multiplayer": "node dev/bootstrap.mjs dev:multiplayer",
+    "dev:web:multiplayer": "node dev/bootstrap.mjs dev:web:multiplayer",
+    "dev:stop": "node dev/bootstrap.mjs dev:stop",
+    "build:web:debug": "node dev/bootstrap.mjs build:web",
+    "build:web": "node dev/bootstrap.mjs build:web",
+    "test:smoke": "node dev/bootstrap.mjs test:smoke",
+    "verify": "node dev/bootstrap.mjs verify",
+    "test:unit:py": "runtime\\python\\python.exe -I -B -X utf8 -m unittest discover -s tests/python -v",
+    "test:unit:node": "node --test tests/node/test_frames.test.mjs tests/node/test_state_comparator.test.mjs",
+    "test:unit": "npm run test:unit:py && npm run test:unit:node",
+    "scenario:list": "node dev/scenarios/cli.mjs scenario:list",
+    "scenario:run": "node dev/scenarios/cli.mjs scenario:run",
+    "scenario:report": "node dev/scenarios/cli.mjs scenario:report",
+    "inspect:game": "node dev/scenarios/cli.mjs inspect:game",
+    "inspect:protocol": "node dev/scenarios/cli.mjs inspect:protocol",
+    "playtest": "node dev/scenarios/cli.mjs playtest"
+  }
+}

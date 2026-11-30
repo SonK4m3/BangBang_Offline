@@ -736,6 +736,15 @@ def handle_websocket(handler, *, session, store):
                 raise WebSocketError("Web session expired", 1008)
             for frame in guard.feed(payload):
                 native.sendall(frame)
+                # Trace only the validated movement frame after forwarding.
+                # The recorder is disabled unless the isolated app explicitly
+                # configured protocol tracing and never receives frame bytes.
+                if getattr(handler.server, 'dev_protocol_trace', False) and struct.unpack_from('<H', frame, 2)[0] == 501:
+                    from multiplayer_battle import _trace_event
+                    _trace_event(direction='outbound', message_id=501,
+                                 profile=guard.bound_profile,
+                                 source='html5-bridge',
+                                 transport='websocket-to-sixcube')
     except WebSocketError as exc:
         send_close(exc.code, str(exc))
     except socket.timeout:

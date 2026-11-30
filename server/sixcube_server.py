@@ -564,7 +564,7 @@ def _tune(conn: socket.socket) -> None:
     conn.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
 
 
-def _client_handler(conn: socket.socket, addr) -> None:
+def _client_handler(conn: socket.socket, addr, stop=None, cleanup_errors=None) -> None:
     _tune(conn)
     conn.settimeout(0.5)
     buf = bytearray()
@@ -1842,27 +1842,40 @@ def _client_handler(conn: socket.socket, addr) -> None:
                 checkpoint()
 
     except Exception as exc:
-        _record_error(addr,role,exc)
+        if not (stop is not None and stop.is_set() and isinstance(exc, OSError)):
+            _record_error(addr,role,exc)
     finally:
+        def cleanup_failed(step, exc):
+            _record_error(addr, role, exc, step)
+            if cleanup_errors is not None:
+                cleanup_errors.append(step)
+
         if multiplayer_gate is not None:
             try:
                 multiplayer_gate.disconnect()
             except Exception as exc:
-                _record_error(addr, role, exc, 'Shared room disconnect error')
+                cleanup_failed('Shared room disconnect error', exc)
         try:
             checkpoint()
         except Exception as exc:
-            _record_error(addr,role,exc,"checkpoint error")
+            cleanup_failed("checkpoint error", exc)
         if guild_inbox is not None:
             try:
                 guild_protocol.unregister(session_state['char_id'], guild_inbox)
             except Exception as exc:
-                _record_error(addr, role, exc, 'Guild disconnect error')
-        if mail_inbox is not None:
-            offline_mail.unsubscribe(session_state['char_id'], mail_inbox)
-        world_connections.close()
-        if world_lock is not None:
-            world_lock.release()
+                cleanup_failed('Guild disconnect error', exc)
+        try:
+            if mail_inbox is not None:
+                offline_mail.unsubscribe(session_state['char_id'], mail_inbox)
+        except Exception as exc:
+            cleanup_failed('Mail disconnect error', exc)
+        try:
+            world_connections.close()
+        except Exception as exc:
+            cleanup_failed('World database close error', exc)
+        finally:
+            if world_lock is not None:
+                world_lock.release()
         try:
             conn.close()
         except Exception:
@@ -1870,7 +1883,7 @@ def _client_handler(conn: socket.socket, addr) -> None:
         log.info(f"[sixcube] {addr} [{role}] closed (init={saw_init_net})")
 
 
-def _serve(bind="0.0.0.0", ready=None) -> None:
+def _serve(bind="0.0.0.0", ready=None, stop=None, cleanup_errors=None) -> None:
     global GATE_TEMPLATES
     from cpp_backend import initialize as initialize_acceleration
     initialize_acceleration()
@@ -1899,22 +1912,42 @@ def _serve(bind="0.0.0.0", ready=None) -> None:
     if ready is not None:
         ready.set()
     log.info(f"[sixcube] listening :{LISTEN_PORT} (AUTH/GATE/CHAT ready)")
-    while True:
+    clients = {}
+    if stop is not None:
+        sock.settimeout(.25)
+    while stop is None or not stop.is_set():
         try:
             conn, addr = sock.accept()
-            threading.Thread(target=_client_handler, args=(conn, addr), daemon=True).start()
+            thread = threading.Thread(target=_client_handler, args=(conn, addr, stop, cleanup_errors), daemon=True)
+            thread.start()
+            if stop is not None:
+                clients = {worker: peer for worker, peer in clients.items() if worker.is_alive()}
+                clients[thread] = conn
+        except socket.timeout:
+            continue
         except Exception as exc:
             log.exception("[sixcube] accept error")
+    sock.close()
+    for conn in clients.values():
+        try:
+            conn.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+    # The HTTP owner's bounded join detects stuck handlers.
+    for worker in clients:
+        worker.join()
 
 
-def start_sixcube(bind="0.0.0.0") -> None:
+def start_sixcube(bind="0.0.0.0", stop=None, cleanup_errors=None):
     # Fail required-cpp mode synchronously, before launching a daemon thread.
     from cpp_backend import initialize as initialize_acceleration
     initialize_acceleration()
     ready = threading.Event()
-    threading.Thread(target=_serve, args=(bind, ready), daemon=True).start()
+    worker = threading.Thread(target=_serve, args=(bind, ready, stop, cleanup_errors), daemon=True)
+    worker.start()
     if bind == "127.0.0.1" and not ready.wait(60):
         raise RuntimeError("Native local server did not become ready; see the error above")
+    return worker
 
 
 if __name__ == "__main__":

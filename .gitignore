@@ -6,6 +6,7 @@
 /data/*.sqlite3-shm
 /data/*.sqlite3-journal
 /runtime/state/
+/.artifacts/
 *.log
 *.pid
 __pycache__/
@@ -13,11 +14,8 @@ __pycache__/
 .work/
 .dist/
 # Development material is not part of this player distribution.
-/docs/
-/tests/
 /tools/
 /flash/
-/AGENTS.md
 /protocol_*.json
 /data/*test*.sqlite3
 **/provenance/

@@ -161,7 +161,9 @@ class Handler(SimpleHTTPRequestHandler):
         file_path = WWW / path.lstrip("/")
         if not file_path.exists():
             # Dynamically fetch & cache any missing asset from netzone mirror
-            if path.startswith("/rez/") or path.endswith((".swf", ".png", ".jpg", ".dat", ".cub", ".xml")):
+            if os.environ.get("BB_LOCAL_ASSETS_ONLY") != "1" and (
+                path.startswith("/rez/") or path.endswith((".swf", ".png", ".jpg", ".dat", ".cub", ".xml"))
+            ):
                 try:
                     import urllib.request
                     import ssl
@@ -241,7 +243,7 @@ class Server(ThreadingHTTPServer):
         log.exception('[http] Request failed from %s', client_address)
 
 
-def start_side_servers(html5_local=False, native_port=49119) -> None:
+def start_side_servers(html5_local=False, native_port=49119, stop=None, cleanup_errors=None):
     from policy import start_policy_servers
     from sixcube_server import start_sixcube
 
@@ -249,7 +251,7 @@ def start_side_servers(html5_local=False, native_port=49119) -> None:
         import sixcube_server, html5_bridge
         sixcube_server.LISTEN_PORT = native_port
         html5_bridge.TCP_DESTINATION = ("127.0.0.1", native_port)
-        start_sixcube(bind="127.0.0.1")
+        return start_sixcube(bind="127.0.0.1", stop=stop, cleanup_errors=cleanup_errors)
     else:
         start_policy_servers()
         start_sixcube()
@@ -271,7 +273,49 @@ def start_https(bind: str, port: int) -> None:
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
 
-def main() -> None:
+def start_inspector(path: Path, stop: threading.Event):
+    """Write bounded worker-owned snapshots for an explicitly local run."""
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    def publish():
+        from multiplayer_battle import service
+        while not stop.is_set():
+            try:
+                snapshot = service.inspector_snapshot()
+                temporary = path.with_name(path.name + '.tmp')
+                temporary.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+                temporary.replace(path)
+            except Exception as exc:
+                log.debug('[inspector] snapshot unavailable: %s', exc)
+            stop.wait(.25)
+    thread = threading.Thread(target=publish, name='runtime-inspector', daemon=True)
+    thread.start()
+    return thread
+
+
+def start_protocol_trace(path: Path, stop: threading.Event):
+    """Drain server-worker trace metadata outside the simulation thread."""
+    from multiplayer_battle import configure_protocol_trace
+    configure_protocol_trace(True)
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    def publish():
+        from multiplayer_battle import drain_protocol_trace
+        while True:
+            events = drain_protocol_trace()
+            if events:
+                with path.open('a', encoding='utf-8') as handle:
+                    for event in events:
+                        handle.write(json.dumps(event, ensure_ascii=False, separators=(',', ':')) + '\n')
+            if stop.is_set() and not events:
+                break
+            stop.wait(.25)
+    thread = threading.Thread(target=publish, name='protocol-trace-writer', daemon=True)
+    thread.start()
+    return thread
+
+
+def main(stop=None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--html5-local", action="store_true", help="HTML5 loopback only; no Flash policy or HTTPS services")
     parser.add_argument("--native-port", type=int, default=49119)
@@ -284,7 +328,15 @@ def main() -> None:
                         help='Private key file outside www; contents are never printed or logged')
     parser.add_argument("--log-level", choices=LEVELS, default="WARNING", type=str.upper,
                         help="WARNING by default; DEBUG also records raw TCP packets")
+    parser.add_argument('--inspector-file', type=Path,
+                        help='Development-only server snapshot path. Requires a stop event.')
+    parser.add_argument('--protocol-trace-file', type=Path,
+                        help='Development-only protocol trace path. Requires a stop event.')
     args = parser.parse_args()
+    if args.inspector_file or args.protocol_trace_file:
+        if stop is None or args.bind != '127.0.0.1' or not args.html5_local:
+            parser.error('Inspection requires an owned loopback development server.')
+
     if args.admin_key_file and not args.enable_admin_buff:
         parser.error('--admin-key-file requires --enable-admin-buff')
     configure(args.log_level)
@@ -306,14 +358,31 @@ def main() -> None:
         key_path = admin_buff.enable(args.admin_key_file)
         print('[admin] Local gift-mail admin: http://127.0.0.1:' + str(args.port) + '/admin/buff/')
         print('[admin] Operator key file (open locally, never share): ' + str(key_path))
-    start_side_servers(args.html5_local, args.native_port)
+    cleanup_errors = [] if stop is not None else None
+    native = start_side_servers(args.html5_local, args.native_port, stop, cleanup_errors)
+    inspector = None
+    if args.inspector_file is not None:
+        if stop is None:
+            parser.error('--inspector-file requires a development stop event')
+        inspector = start_inspector(args.inspector_file, stop)
+    protocol_trace = None
+    if args.protocol_trace_file is not None:
+        if stop is None:
+            parser.error('--protocol-trace-file requires a development stop event')
+        protocol_trace = start_protocol_trace(args.protocol_trace_file, stop)
     if not args.html5_local:
         start_https(args.bind, args.https_port)
 
-    Server.allow_reuse_address = True
+    class DevelopmentServer(Server):
+        # Chromium loads many standalone ES modules at the same time.
+        request_queue_size = 64
+
+    server_type = DevelopmentServer if stop is not None else Server
+    server_type.allow_reuse_address = True
     for attempt in range(5):
         try:
-            httpd = Server((args.bind, args.port), Handler)
+            httpd = server_type((args.bind, args.port), Handler)
+            httpd.dev_protocol_trace = protocol_trace is not None
             break
         except OSError as e:
             log.warning(f"[http] bind attempt {attempt+1} failed: {e}, retrying...")
@@ -324,9 +393,29 @@ def main() -> None:
 
     log.info(f"[http] http://{args.bind}:{args.port}/  www={WWW}")
     try:
-        httpd.serve_forever()
+        if stop is None:
+            httpd.serve_forever()
+        else:
+            httpd.timeout = .25
+            while not stop.is_set():
+                httpd.handle_request()
     except KeyboardInterrupt:
         log.info("[http] stop")
+    finally:
+        if inspector is not None:
+            inspector.join(2)
+        if protocol_trace is not None:
+            protocol_trace.join(2)
+        httpd.server_close()
+        if stop is not None and native is not None:
+            stop.set()
+            native.join(25)
+            if native.is_alive():
+                raise RuntimeError("Native connections did not drain")
+            from multiplayer_battle import service
+            service.close(require_clean=True)
+            if cleanup_errors:
+                raise RuntimeError("Native cleanup failed: " + ", ".join(sorted(set(cleanup_errors))))
 
 
 if __name__ == "__main__":

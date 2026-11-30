@@ -2,6 +2,7 @@
 from __future__ import annotations
 import argparse
 import contextlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,14 @@ from urllib.request import urlopen, build_opener, ProxyHandler
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'server'))
 
-def available_port(start):
+def available_port(start, *, exclude=None):
     for port in range(start, start + 30):
+        if port == exclude:
+            continue
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as existing:
+            existing.settimeout(.2)
+            if existing.connect_ex(('127.0.0.1', port)) == 0:
+                continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             if os.name == 'nt':
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -37,7 +44,7 @@ def health(url, instance):
         with build_opener(ProxyHandler({})).open(url + '/health', timeout=1) as response:
             data = json.load(response)
         return data.get('ok') is True and data.get('instance') == instance
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         return False
 
 def open_pages(url):
@@ -69,12 +76,32 @@ def project_lock(directory):
 def main():
     parser = argparse.ArgumentParser(description='BangBang portable')
     parser.add_argument('--no-browser', action='store_true')
+    parser.add_argument('--dev-stdin-stop', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--dev-inspector', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--dev-protocol-trace', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--http-start', type=int, metavar='PORT', default=19083)
+    parser.add_argument('--native-start', type=int, metavar='PORT', default=49119)
     # Development checks use a copied DB and separate state/key; never reset saves.
     parser.add_argument('--database', type=Path, default=ROOT / 'data/bangbang.sqlite3')
     parser.add_argument('--state-dir', type=Path, default=ROOT / 'runtime/state')
     parser.add_argument('--admin-key', type=Path, default=ROOT / 'data/admin_buff.key')
     args = parser.parse_args()
+    if any(not 1024 <= port <= 65506 for port in (args.http_start, args.native_start)):
+        parser.error('Port search starts must be between 1024 and 65506.')
+    if args.dev_inspector or args.dev_protocol_trace:
+        # Inspector artifacts are only valid for an explicitly copied DB and
+        # an owned run directory.  This prevents accidental observation of a
+        # bundled save or the persistent default server state.
+        run_root = (ROOT / '.artifacts/runs').resolve()
+        private_dir = args.database.resolve().parent
+        if (not args.dev_stdin_stop or private_dir.name != 'private'
+                or private_dir.parent.parent != run_root
+                or args.database.resolve() != private_dir / 'game.sqlite3'
+                or args.state_dir.resolve() != private_dir / 'state'
+                or args.admin_key.resolve() != private_dir / 'admin.key'
+                or args.database.samefile(ROOT / 'data/bangbang.sqlite3')):
+            parser.error('Inspector requires an isolated runner database, state directory and owner pipe.')
     os.chdir(ROOT)
     if os.name != 'nt' or sys.maxsize < 2**32:
         raise RuntimeError('Gói portable này dành cho Windows 64-bit.')
@@ -107,7 +134,8 @@ def main():
                     open_pages(existing['url'])
                 return 0
             raise RuntimeError('Bản game này đang chạy hoặc đang khởi động. Xem cửa sổ server đã mở.')
-        http_port, native_port = available_port(19083), available_port(49119)
+        http_port = available_port(args.http_start)
+        native_port = available_port(args.native_start, exclude=http_port)
         instance = uuid.uuid4().hex
         os.environ['BB_LAUNCH_ID'] = instance
         base = f'http://127.0.0.1:{http_port}'
@@ -138,8 +166,24 @@ def main():
         sys.argv = [str(ROOT / 'server/app.py'), '--bind', '127.0.0.1', '--port', str(http_port),
                     '--html5-local', '--native-port', str(native_port), '--enable-admin-buff',
                     '--admin-key-file', str(args.admin_key.resolve()), '--log-level', 'WARNING']
+        if args.dev_inspector:
+            if not args.dev_stdin_stop:
+                raise RuntimeError('--dev-inspector requires --dev-stdin-stop')
+            sys.argv.extend(['--inspector-file', str((args.state_dir / 'inspector.json').resolve())])
+        if args.dev_protocol_trace:
+            sys.argv.extend(['--protocol-trace-file', str((args.state_dir / 'protocol-events.jsonl').resolve())])
         try:
-            app.main()
+            stop = None
+            if args.dev_stdin_stop:
+                stop = threading.Event()
+                def watch_owner():
+                    sys.stdin.readline()
+                    print('Development shutdown requested', flush=True)
+                    stop.set()
+                threading.Thread(target=watch_owner, daemon=True).start()
+            app.main(stop)
+            if stop is not None and stop.is_set():
+                print('Development server drained', flush=True)
         finally:
             stopping.set();worker.join(timeout=2)
             ready_file.unlink(missing_ok=True)

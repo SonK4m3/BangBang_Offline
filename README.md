@@ -4,6 +4,8 @@ Bản chạy trên máy cá nhân, có sẵn server, dữ liệu game và Python
 
 ## 1. Chuẩn bị
 
+Trong PowerShell, chạy `.\Choi_Ngay.bat --check` để kiểm tra gói. Nhà phát triển có Node.js 24, npm và Edge có thể chạy `npm run doctor`, `npm run dev:editor` và `npm run verify` từ thư mục gốc. Xem [quy trình phát triển](docs/DEVELOPMENT.md).
+
 - Máy chạy **Windows 10/11 64-bit**.
 - Có trình duyệt web, chẳng hạn Microsoft Edge hoặc Google Chrome.
 - Có khoảng **5 GB trống** để chứa thư mục game và dữ liệu phát sinh; nếu giữ cả ZIP tải về thì cần thêm chỗ cho ZIP.
