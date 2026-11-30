@@ -1,11 +1,11 @@
 # Phase 3B.0 report — baseline, tests, measurement, documentation reconciliation
 
 **Status: COMPLETE for the approved 3B.0 scope** (no production gameplay,
-protocol, architecture or dependency change). The Git baseline **commit has not
-been executed** — it is a proposal in `docs/plans/PHASE_3B_PLAN.md` §5 and still
-requires explicit commit approval. **Phase 3B.1 was not started.**
-**Date:** 2026-11-30. **Baseline:** HEAD `c1cf0f2b` plus the uncommitted
-Phase 1/2A/2B/3A/3B.0 worktree.
+protocol, architecture or dependency change). The **baseline was committed and
+pushed on developer approval**: commit `850c63ae`, annotated tag
+`phase-3a-audit-baseline`. **Phase 3B.1 was not started.**
+**Date:** 2026-11-30. **Baseline:** commit `850c63ae` on `main` (previously
+`c1cf0f2b` plus the uncommitted Phase 1/2A/2B/3A/3B.0 worktree).
 
 ## 1. Executive summary
 
@@ -31,14 +31,17 @@ Phase 1/2A/2B/3A/3B.0 worktree.
   recorded as host-load flakiness, not a code regression (pre-change verify also
   passed; no production source changed).
 - **No production code was edited** (`server/`/`www/` file mtimes unchanged),
-  `data/bangbang.sqlite3` unchanged, no commit/push.
+  `data/bangbang.sqlite3` unchanged; on explicit developer approval the approved
+  baseline was committed (`850c63ae`), tagged `phase-3a-audit-baseline`, and
+  pushed to `origin` (see §4).
 
 ## 2. Scope and constraints honored
 
-Allowed work: dev harness measurement fields, tracked tests, docs, test runner
+All work: dev harness measurement fields, tracked tests, docs, test runner
 scripts, `.gitignore` test tracking. Preserved: gameplay/protocol/architecture,
-H1 protections, developer changes, zero npm dependencies. Not done: commits,
-pushes, 3B.1, any P1 remediation.
+H1 protections, developer changes, zero npm dependencies. After the developer's
+explicit `commit and push` approval, the approved baseline was committed, tagged
+and pushed (§4). Not done: 3B.1, any P1 remediation.
 
 ## 3. Changes by area
 
@@ -51,20 +54,24 @@ pushes, 3B.1, any P1 remediation.
 | Docs | `docs/ROADMAP.md` (program status table), `docs/CURRENT_STATE.md` (committed vs worktree, quality section), `docs/DEVELOPMENT.md` (test command + measurement fields), `docs/TECHNICAL_DEBT.md` (audit pointer), `docs/knowledge/INDEX.md` (audit links), `docs/knowledge/KNOWN_LIMITATIONS.md` (test/2C limits) |
 | Phase 3A remediation records | `docs/audits/HARDENING_BACKLOG.md` revision 2, `docs/plans/PHASE_3B_PLAN.md` (approved plan record), `docs/plans/PHASE_3A_PLAN.md` revision note, `docs/reviews/PHASE_2C_REVIEW.md` classification addendum, `docs/audits/*` Phase 2C wording |
 
-## 4. Git state and baseline proposal status
+## 4. Git state and baseline status (executed)
 
-- HEAD: `c1cf0f2b` (unchanged). One branch `main`, no stash, no tags added.
-- Worktree: **7 modified tracked files**, **62 untracked paths** (54 before 3B.0,
-  plus `tests/` 7 files and this report). `data/bangbang.sqlite3` mtime unchanged
-  (2026-11-27).
-- No production source edits: 0 files under `server/` or `www/html5` modified today.
-- **No commits, no tags, no pushes were executed.**
-- Baseline proposal (see `PHASE_3B_PLAN.md` §5): **Option A** — one integrated
-  baseline import commit of the worktree + tag `phase-3a-audit-baseline`, then four
-  small 3B.0 commits (tests, measurement, docs). Hybrid server files make retroactive
-  per-phase splitting unsafe without hunk surgery.
-- **Blocked on developer approval:** the proposal explicitly requires approval
-  before `git add/commit/tag`; until then all changes remain uncommitted.
+- **Commit executed after developer approval:** `850c63ae` "Import Phase 1-3B.0
+  development harness, audit and hardening baseline" — 69 files, +6,163/−183;
+  annotated tag `phase-3a-audit-baseline`.
+- **Pushed:** `origin/main` `c1cf0f2b..850c63ae`; tag
+  `phase-3a-audit-baseline` pushed to `origin`.
+- **Approach:** Option A single integrated baseline import was used because the
+  3B.0 changes were already in the worktree when approval arrived and the hybrid
+  server files cannot be split retroactively without hunk surgery. The four small
+  3B.0 commits described in the proposal were therefore folded into the baseline
+  import; this report-status update is a follow-up commit.
+- **Worktree after push:** clean except ignored `.artifacts/` and runtime state;
+  `data/bangbang.sqlite3` mtime unchanged (2026-11-27).
+- No production source edits: 0 files under `server/` or `www/html5` modified
+  today.
+- Rollback: revert/restore from tag `phase-3a-audit-baseline`; no force operations
+  were used.
 
 ## 5. Test coverage inventory and results
 
@@ -151,13 +158,14 @@ measurement fields exist precisely to expose this class of variance in future ru
 - H1 protections untouched and observed PASS: verify asserts graceful shutdown,
   port release and restart/`same-save recovery`; shutdown negatives were not
   re-run because no runtime behavior changed.
-- No commit/push/tag executed; `.artifacts/` remains ignored; bundled save
-  untouched; no credentials in any changed file.
+- Baseline commit/tag/push executed only after explicit developer approval (no
+  force operations); `.artifacts/` remains ignored; bundled save untouched; no
+  credentials in any changed file.
 
 ## 10. Remaining blockers and decisions
 
-1. **Baseline commit approval** — the Git baseline proposal (§4) cannot be
-   executed without explicit developer approval; exact commands are prepared.
+1. **Baseline commit** — executed and pushed (`850c63ae`, annotated tag
+   `phase-3a-audit-baseline`); no longer a blocker.
 2. **HB-11 deferral** — proposed P1 deferral (handler seam) still needs explicit
    approval; it is not in 3B.0.
 3. **Phase 2C disposition** — accept as process debt (recommended), scope a small
@@ -168,8 +176,8 @@ measurement fields exist precisely to expose this class of variance in future ru
 
 ## 11. Next steps
 
-1. Developer approves (or edits) the baseline commit strategy; only then run the
-   proposed `git add`/`commit`/`tag` sequence, still without push.
+1. Baseline commit/tag/push is complete (`850c63ae`, tag pushed). No further Git
+   action is required for 3B.0.
 2. Request approval for Phase 3B.1 (security edge) as a separate wave.
 3. Keep the failing-verify flake in mind for 3B.1 gates; re-run and record both
    outcomes rather than silently dropping a failed run.
@@ -183,5 +191,6 @@ Commands run for this report: `npm run test:unit`; `npm run doctor`;
 `BB_HTTP_START=24747 BB_NATIVE_START=52242 npm run --silent scenario:run --
 movement-replication`; `git status`, `git log`, `git fsck --unreachable`.
 Artifacts: `.artifacts/runs/<run-id>/report.json`, logs
-`.artifacts/phase3b0-*.log` (ignored). No production file was modified; no
-commit/tag/push was made.
+`.artifacts/phase3b0-*.log` (ignored). No production file was modified; the
+baseline commit/tag/push was executed after explicit developer approval
+(`850c63ae`).

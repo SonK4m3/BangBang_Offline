@@ -163,6 +163,11 @@ without explicit approval. New findings go to the backlog before action.
 4. Commit `Reconcile phase status and current-state documentation` (HB-18).
 5. Run the full gate set; write `docs/PHASE_3B_0_REPORT.md`.
 
+Executed 2026-11-30: single baseline import commit `850c63ae` + annotated tag
+`phase-3a-audit-baseline`, pushed to origin. The four small commits were folded
+into the baseline because the 3B.0 changes were already in the worktree when
+approval arrived (see `docs/PHASE_3B_0_REPORT.md` §4).
+
 Preconditions: developer approves this plan; gate baseline PASS (§9); review of
 `git status`/`git diff` shows no secret, no generated artifact, no unexpected
 binary; no other writer active. Rollback: baseline tag plus commit hashes; no
@@ -177,7 +182,7 @@ force operations, no rewrite.
 | Runner/gates | `doctor`, `build:web`, `verify`, `dev:*`, `test:smoke` in `package.json` | Startup, serving/MIME, one managed two-client movement/exit/shutdown/restart path, cleanup |
 | Scenarios | 4 registered: movement-replication, persistence-restart, assertion-negative, shutdown-negative | One multiplayer path with two harness negative checks |
 | Inspectors | client snapshots, protocol trace, state comparator under `dev/inspector/` | Observation of one movement window; not a verifier of every message |
-| Unit/integration/protocol/domain tests | **None** — no `test_*`/`*.test.*` files, no CI, no lint/typecheck; `.gitignore:17-18` ignores `/tests/` and `/tools/` | Nothing; no coverage percentage can be claimed |
+| Unit/characterization tests | 6 tracked files under `tests/` (Phase 3B.0): frame parsing, combat packet bytes, storage guards, checkpoint codec, browser frame parsing, snapshot comparator; executed by `npm run test:unit` (24 Python + 13 Node). No CI/lint/typecheck. | 37 characterization assertions; not general gameplay/protocol/concurrency coverage |
 | Runtime evidence | `.artifacts/runs/` (ignored, private) | Scenario-specific records only |
 
 Highest-risk uncovered boundaries: protocol framing/parsing, checkpoint
@@ -195,13 +200,14 @@ they must not encode intended fixes).
 | --- | --- | --- |
 | `tests/python/test_frames.py` | `sixcube_server._frame`/`_pop_frames`: length header, fragmentation, multiple frames, invalid/oversized length behavior (characterize current resync) | Frame round-trip; partial buffer retained; invalid length handled as today |
 | `tests/python/test_combat_protocol.py` | `combat_protocol.move_event`, `stop_move`, `scene`, `immediate_positions` byte layouts | Golden hex for move/stop; empty scene; moveType-5 stop conversion |
-| `tests/python/test_storage_guard.py` | `storage.connection` PRAGMA/user_version guard and `storage.backup`; temp DBs only | Wrong user_version rejected; FK pragma on; backup copies; never opens `data/bangbang.sqlite3` |
-| `tests/python/test_checkpoint_codec.py` | `battle_persistence.decode` rejection paths and simple `encode` round-trip | Wrong version/shape rejected; supported scalars round-trip; no pickle/callable acceptance |
-| `tests/node/test_frames.test.mjs` | `www/html5/sixcube.js` stream reassembly and error behavior | Split/merged frames; invalid length rejection; buffer cap behavior |
-| `tests/node/test_state_comparator.test.mjs` | `dev/inspector/state-comparator.mjs` identity/fallback/missing/delta contract | runId/room/match pass-fallback; missing rows; delta tolerance behavior |
+| `tests/python/test_storage_guard.py` | `storage.connection` PRAGMA/user_version guard, FK pragma, write transaction, `quote`/`setting_key`; temp DBs only | Wrong user_version rejected; FK pragma on; write commits; never opens `data/bangbang.sqlite3` |
+| `tests/python/test_checkpoint_codec.py` | `battle_persistence.decode`/`encode` graph codec and reject paths | Graph root required; bad JSON rejected; supported values round-trip; unsupported object rejected; decode itself does not validate version (restore does) |
+| `tests/node/test_frames.test.mjs` | `www/html5/sixcube.js` handshake/frame/fragmentation/invalid-length behavior and `encodeFrame`/`versionProbe` | Handshake; split/merged frames; invalid length rejected; encode range/header; version probe payload |
+| `tests/node/test_state_comparator.test.mjs` | `dev/inspector/state-comparator.mjs` identity/fallback/missing/delta/tolerance contract | runId/room/match pass-fallback; missing rows; delta tolerance behavior; predicted/stale semantics |
 
 Runner: `npm run test:unit` (Python via `runtime/python/python.exe -I -B -X utf8
--m unittest discover -s tests/python`, Node via `node --test tests/node`), plus
+-m unittest discover -s tests/python`, Node via `node --test` on the two tracked
+`.test.mjs` files), plus
 separate `test:unit:py` / `test:unit:node` scripts. `.gitignore` removes the
 `/tests/` exclusion but keeps `/tools/` ignored. No coverage tool will be added;
 coverage is described by the boundary table, not a fabricated percentage.
@@ -311,9 +317,9 @@ of a P0 defect (report immediately, do not remediate in 3B.0).
 | 8 | Docs reconciliation scope | Rewrite ROADMAP/CURRENT_STATE status as in §8 | Truthful docs; no behavior change |
 
 **Approval checklist:** Developer approved the 3B.0 start on 2026-11-30
-("approve 3B0"). The baseline **commit execution** remains pending explicit
-approval — no commit/tag/push has been made. [x] plan/3B.0 approved
-[ ] baseline commit execution approved [x] test approach approved
+("approve 3B0") and then approved `commit and push`. [x] plan/3B.0 approved
+[x] baseline commit execution approved/executed (`850c63ae`, tag
+`phase-3a-audit-baseline`, pushed) [x] test approach approved
 [x] measurement fields approved [ ] HB-11 deferral explicitly approved
 [ ] Phase 2C disposition chosen [ ] 3B.1 product decisions scheduled.
 
