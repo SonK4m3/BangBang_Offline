@@ -80,6 +80,6 @@ correlation is in scope, with before/after pacing measurements.
 
 - [x] 3C scope approved 2026-11-30 ("approve 3C")
 - [x] HB-12 parity guard / HB-14 drain deadline / HB-15 budget / HB-17 record
+- [x] 3C.1 commit/push executed (`17276e07`)
 - [ ] HB-13 client composition refactor separately approved
 - [ ] HB-16 protocol timing change decision approved
-- [ ] 3C commit approval

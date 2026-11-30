@@ -1,9 +1,10 @@
 # Phase 3C report — extensibility and scale (3C.1)
 
-**Status: 3C.1 IMPLEMENTED, gated; 3C.2 (HB-13) and HB-16 are decision-gated
-and NOT started.** No gameplay or protocol change. **Uncommitted** — commit/push
-require explicit developer approval. **Date:** 2026-11-30.
-**Baseline:** commit `ba5891a7` (`main`) plus the 3C.1 worktree.
+**Status: 3C.1 IMPLEMENTED, GATED, COMMITTED AND PUSHED (`17276e07`); 3C.2
+(HB-13) and HB-16 are decision-gated and NOT started.** No gameplay or protocol
+change. **Date:** 2026-11-30.
+**Baseline:** commit `17276e07` (`main`), on top of `ba5891a7` plus the 3C.1
+change set.
 **Plan:** [`PHASE_3C_PLAN.md`](plans/PHASE_3C_PLAN.md).
 
 ## 1. Executive summary
@@ -82,7 +83,8 @@ the pin test covers the configured bound.
 
 ## 8. Remaining decisions and blockers
 
-1. **Commit approval** — 3C.1 changes are uncommitted.
+1. **Commit** — executed and pushed: `17276e07` on `main` (no tag); 3C.1 is no
+   longer uncommitted.
 2. **HB-13 client composition refactor (3C.2)** — needs separate approval and
    browser regression coverage; not started.
 3. **HB-16 protocol timing metadata** — decision-gated; no protocol change made.
@@ -105,4 +107,5 @@ Commands: `npm run test:unit`; `npm run inventory:check`; `npm run tank:check`;
 `npm run doctor`; `npm run build:web`; `npm run verify`; movement-replication
 scenario. Artifacts under `.artifacts/runs/<id>/report.json`,
 `.artifacts/phase3c-gates.log` (ignored). `data/bangbang.sqlite3` mtime unchanged
-(2026-11-27); no commit/tag/push was made.
+(2026-11-27); the change set was committed and pushed as `17276e07` after
+explicit developer approval (no tag).

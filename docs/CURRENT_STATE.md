@@ -1,10 +1,8 @@
 # Current State
 
 **Historical audit date:** 2026-11-29 · **Audited revision:** `c1cf0f2` (`main`)
-**Current snapshot:** 2026-11-30 · committed HEAD `ba5891a7` (Phase 1–3B.3;
-baseline tag `phase-3a-audit-baseline` on `850c63ae`) plus uncommitted 3C.1
-lifecycle/tooling/docs work (HB-12/14-remainder/15/17; no gameplay/protocol
-change).
+**Current snapshot:** 2026-11-30 · committed HEAD `17276e07` (Phase 1–3C.1;
+baseline tag `phase-3a-audit-baseline` on `850c63ae`).
 
 ## Program status and worktree (2026-11-30)
 
@@ -16,12 +14,11 @@ change).
 | Phase 2C — autonomous workflow | NOT COMPLETE: implementation artifacts and plan/report documentation missing; no uncommitted/lost 2C work found; review BLOCKED |
 | Phase 3A — architecture/technical audit | COMPLETE 2026-11-29 (read-only); see `docs/audits/` |
 | Phase 3B — hardening | 3B.0 committed 2026-11-30 (`850c63ae`, tag `phase-3a-audit-baseline`); 3B.1 committed/pushed (`12d79ef4`); 3B.2 committed/pushed (`b4af0b73`); 3B.3 committed/pushed (`ba5891a7`) |
-| Phase 3C — extensibility and scale | 3C.1 (HB-12 tank parity guard, HB-14 bounded drain/load notes, HB-15 payload budget, HB-17 accepted constraints) implemented 2026-11-30, uncommitted; HB-13 client refactor and HB-16 protocol timing are decision-gated and not started |
+| Phase 3C — extensibility and scale | 3C.1 (HB-12 tank parity guard, HB-14 bounded drain/load notes, HB-15 payload budget, HB-17 accepted constraints) implemented, committed and pushed (`17276e07`); HB-13 client refactor and HB-16 protocol timing are decision-gated and not started |
 
-The committed HEAD is `ba5891a7` (Phase 1–3B.3); 3C.1 work is uncommitted and
-3C.2/HB-16 are decision-gated. Verification evidence is under
-`.artifacts/runs/` (ignored/private) and in the phase reports; the master prompt
-`AGENTS.md` is the entry point.
+The committed HEAD is `17276e07` (Phase 1–3C.1); 3C.2/HB-16 are decision-gated.
+Verification evidence is under `.artifacts/runs/` (ignored/private) and in the
+phase reports; the master prompt `AGENTS.md` is the entry point.
 
 ## Project identity
 
