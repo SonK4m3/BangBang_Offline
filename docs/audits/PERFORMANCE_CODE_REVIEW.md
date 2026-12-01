@@ -14,6 +14,8 @@ Input → dự đoán bước đi cục bộ → Sixcube qua WebSocket
 
 Người chơi có thể thấy ba dạng trễ khác nhau: bấm phím mà phản hồi chậm, hành động được server xác nhận muộn, hoặc khung hình bị khựng dù state vẫn tới. Đường tích hợp hiện có cho phép cải thiện từng dạng bằng các thay đổi cục bộ trong renderer, parser và persistence.
 
+Sơ đồ tầng tương tác (self-contained, mở bằng browser): [PERFORMANCE_LAYER_MAP.html](PERFORMANCE_LAYER_MAP.html) — vẽ lại vòng input → authority → fanout → render, 5 band tầng, vị trí ba slice FE-01/02/03 và ba lane công nghệ **BUILD / BORROW / ADOPT** cho từng tầng.
+
 ## Hướng áp dụng theo tầng
 
 | Tầng | Quan sát trong mã | Giải pháp phù hợp với BangBang | Điều kiện để giữ hành vi |
