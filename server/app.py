@@ -6,10 +6,12 @@ import os
 import json
 import ipaddress
 import logging
+import shutil
 import signal
 import sys
 import threading
 import time
+from email.utils import parsedate_to_datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
@@ -37,6 +39,8 @@ from storage_import import initialize
 from storage import connection, SCHEMA_VERSION
 from server_logging import configure, get_logger, LEVELS
 import preview_config as preview
+import static_cache
+import compressed_assets
 
 log = get_logger('http')
 
@@ -169,8 +173,16 @@ STORE = Store()
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # Keep-alive removes one TCP connection per asset on first load and lets the
+    # browser revalidate catalog/entry files cheaply instead of reconnecting.
+    protocol_version = 'HTTP/1.1'
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WWW), **kwargs)
+
+    def send_response(self, code, message=None) -> None:
+        self._status_code = code
+        super().send_response(code, message)
 
     def end_headers(self) -> None:
         path = urlparse(getattr(self, 'path', '')).path
@@ -181,6 +193,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('X-Frame-Options', 'DENY')
             self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+        else:
+            policy = static_cache.cache_control_for_path(path)
+            if policy and getattr(self, '_status_code', 200) == 200:
+                self.send_header('Cache-Control', policy)
+                candidate = safe_asset_path(path)
+                if candidate is not None and compressed_assets.has_gzip_variant(candidate):
+                    self.send_header('Vary', 'Accept-Encoding')
         super().end_headers()
 
     def do_HEAD(self) -> None:
@@ -191,6 +210,12 @@ class Handler(SimpleHTTPRequestHandler):
         if admin_buff.page_path(path):
             if not admin_buff.protect_page(self):
                 return
+        file_path = safe_asset_path(path)
+        if (file_path is not None and file_path.exists()
+                and compressed_assets.accepts_gzip(self.headers.get('Accept-Encoding'))
+                and compressed_assets.has_gzip_variant(file_path)
+                and self._serve_precompressed(file_path)):
+            return
         super().do_HEAD()
 
     def log_message(self, fmt: str, *args) -> None:
@@ -243,6 +268,67 @@ class Handler(SimpleHTTPRequestHandler):
             return json.loads(raw.decode("utf-8") or "{}")
         except Exception:
             return {}
+
+    def _drain_body(self) -> None:
+        """Consume a small request body so HTTP/1.1 keep-alive cannot desync.
+
+        Routes that ignore the payload (``/capi``, session refresh, unknown
+        POSTs) still need to read it before replying; otherwise the unread JSON
+        bytes prefix the next request on the same keep-alive connection.
+        """
+        if self.headers.get('Transfer-Encoding'):
+            self.close_connection = True
+            return
+        raw_length = self.headers.get("Content-Length")
+        n = bounded_body_length(raw_length)
+        if n is None:
+            self.close_connection = True
+            return
+        if not n:
+            return
+        try:
+            self.rfile.read(n)
+        except OSError:
+            self.close_connection = True
+
+    def _serve_precompressed(self, original: Path) -> bool:
+        """Serve the precompressed gzip sibling when the client accepts gzip."""
+        compressed = compressed_assets.gzip_path_for(original)
+        try:
+            stat = compressed.stat()
+            handle = compressed.open('rb')
+        except OSError:
+            return False
+        last_modified = self.date_time_string(stat.st_mtime)
+        ims = self.headers.get('If-Modified-Since')
+        try:
+            if ims:
+                since = parsedate_to_datetime(ims).timestamp()
+                if int(stat.st_mtime) <= int(since):
+                    handle.close()
+                    self.send_response(304)
+                    self.send_header('Cache-Control', 'no-cache')
+                    self.send_header('Vary', 'Accept-Encoding')
+                    self.end_headers()
+                    return True
+        except (TypeError, ValueError, OverflowError):
+            pass
+        try:
+            self.send_response(200)
+            self.send_header('Content-Type', self.guess_type(str(original)))
+            self.send_header('Content-Encoding', 'gzip')
+            self.send_header('Content-Length', str(stat.st_size))
+            self.send_header('Last-Modified', last_modified)
+            # end_headers() adds Vary for successful static responses that have a
+            # gzip sibling; a 304 is handled manually below.
+            self.end_headers()
+            if self.command != 'HEAD':
+                shutil.copyfileobj(handle, self.wfile)
+        except OSError:
+            self.close_connection = True
+        finally:
+            handle.close()
+        return True
 
     def _cookie(self) -> str | None:
         raw = self.headers.get("Cookie") or ""
@@ -297,6 +383,11 @@ class Handler(SimpleHTTPRequestHandler):
         if file_path is None:
             # Refuse paths that resolve outside www/ instead of touching the disk.
             return self.send_error(404)
+        if (file_path.exists()
+                and compressed_assets.accepts_gzip(self.headers.get('Accept-Encoding'))
+                and compressed_assets.has_gzip_variant(file_path)
+                and self._serve_precompressed(file_path)):
+            return
         if not file_path.exists():
             # Dynamically fetch & cache a missing asset from the netzone mirror.
             # This is disabled in development, confined to www/, uses a verified
@@ -356,7 +447,11 @@ class Handler(SimpleHTTPRequestHandler):
                 import characters
                 from storage import for_profile
                 with for_profile(characters.for_username(session['username'])):
-                    setup = save_setup(self._read_json()) if path.endswith('/save') else load_setup()
+                    if path.endswith('/save'):
+                        setup = save_setup(self._read_json())
+                    else:
+                        self._drain_body()
+                        setup = load_setup()
                 return self._json(200,dict(success=True,setup=setup,tanks=list(AI_TANKS.values())))
             except ValueError as exc:
                 return self._json(400,dict(success=False,message=str(exc)))
@@ -384,15 +479,19 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, result, set_cookie=cookie)
             return self._json(200, result, clear_cookie=True)
         if path == "/api/session":
+            self._drain_body()
             result = STORE.refresh_from_cookie(self._cookie())
             if result is None:
                 return self._json(200, {"success": False}, clear_cookie=True)
             return self._json(200, result)
         if path == "/api/logout":
+            self._drain_body()
             STORE.logout_cookie(self._cookie())
             return self._json(200, {"success": True}, clear_cookie=True)
         if path == "/capi":
+            self._drain_body()
             return self._json(200, {"ok": True})
+        self._drain_body()
         self.send_error(404)
 
 
