@@ -1,10 +1,12 @@
 # Current State
 
 **Historical audit date:** 2026-11-29 · **Audited revision:** `c1cf0f2` (`main`)
-**Current snapshot:** 2026-11-30 · committed HEAD `d4b592a3` (Phase 1–3C.2 first
-increments; baseline tag `phase-3a-audit-baseline` on `850c63ae`).
+**Current snapshot:** 2026-12-01 · committed HEAD `c9600f43` (Phase 1–3D plus
+asset-caching/gzip increment; baseline tag `phase-3a-audit-baseline` on
+`850c63ae`). The Phase 3E performance instrumentation/docs and its code-only
+follow-up are part of the Phase 3E change set (see the Phase 3E row below).
 
-## Program status and worktree (2026-11-30)
+## Program status and worktree (2026-12-01)
 
 | Phase | Status |
 | --- | --- |
@@ -13,12 +15,15 @@ increments; baseline tag `phase-3a-audit-baseline` on `850c63ae`).
 | Phase 2B — runtime inspection/playtesting | ACCEPTED 2026-11-29 with AC-2B-41 explicit waiver |
 | Phase 2C — autonomous workflow | NOT COMPLETE: implementation artifacts and plan/report documentation missing; no uncommitted/lost 2C work found; review BLOCKED |
 | Phase 3A — architecture/technical audit | COMPLETE 2026-11-29 (read-only); see `docs/audits/` |
-| Phase 3B — hardening | 3B.0 committed 2026-11-30 (`850c63ae`, tag `phase-3a-audit-baseline`); 3B.1 committed/pushed (`12d79ef4`); 3B.2 committed/pushed (`b4af0b73`); 3B.3 committed/pushed (`ba5891a7`) |
-| Phase 3C — extensibility and scale | 3C.1 committed/pushed (`17276e07`): HB-12 tank parity, HB-14 bounded drain/load notes, HB-15 payload budget, HB-17 constraints; 3C.2 first increments committed/pushed (`d4b592a3`): HB-13 composition guard + plan, HB-16 dev timing metadata + wire decision; full HB-13 refactor and HB-16 wire extension decision-gated/not started |
+| Phase 3B — hardening | 3B.0 committed 2026-11-30 (`850c63ae`, tag `phase-3a-audit-baseline`); 3B.1 committed/pushed (`12d79ef4`, acceptance 12/12 + review follow-up `7caa5b4b`/`0c876850`); 3B.2 committed/pushed (`b4af0b73`); 3B.3 committed/pushed (`ba5891a7`) |
+| Phase 3C — extensibility and scale | 3C.1 committed/pushed (`17276e07`); 3C.2 first increments committed/pushed (`d4b592a3`); full HB-13 refactor and HB-16 wire extension decision-gated/not started |
+| Phase 3D — local Docker deployment | COMPLETE for local use 2026-11-30: commit `a8537737` pushed, container verified and stopped, SQLite volume retained. Docker image rebuild is deferred (host `C:` was full) and the previous image must not be used for Docker play. |
+| Phase 3E — performance and scalability | Audit + [code review](audits/PERFORMANCE_CODE_REVIEW.md) + [plan](plans/PHASE_3E_PLAN.md) + [backlog](audits/PERFORMANCE_OPTIMIZATION_BACKLOG.md) written 2026-12-01 and committed in the Phase 3E change set. Code-only follow-up (`server/battle_persistence.py`, `server/multiplayer_battle.py`, `dev/bootstrap.mjs`, `dev/scenarios/cli.mjs`) is committed with it but has **no post-change measurement**; P0 staging and the three first slices (FE-01 render pose reuse, FE-02 Sixcube cursor, FE-03 snapshot/HUD/input feedback) are not started. |
 
-The committed HEAD is `17276e07` (Phase 1–3C.1); 3C.2/HB-16 are decision-gated.
-Verification evidence is under `.artifacts/runs/` (ignored/private) and in the
-phase reports; the master prompt `AGENTS.md` is the entry point.
+The committed HEAD is `c9600f43` (Phase 1–3D + asset caching/gzip). The Phase 3E
+material is documentation/worktree only. Verification evidence is under
+`.artifacts/runs/` (ignored/private) and in the phase reports; the master prompt
+`AGENTS.md` is the entry point.
 
 ## Project identity
 

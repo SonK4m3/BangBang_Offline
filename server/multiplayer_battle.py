@@ -826,37 +826,52 @@ class BattleService:
     def _persist(self,match):
         self._persist_many([match])
 
+    def _encode_checkpoint_state(self, match, states, settlement=None):
+        canonical = _serialization_view(match.state)
+        canonical['multiplayer_players'] = [
+            dict(object_id=match.objects[ident], camp=state['room']['camp'], state=state)
+            for ident, state in states.items()
+        ]
+        if settlement is not None:
+            canonical['battle'].update(completed_recorded=True, rank_result=settlement)
+        changed_worlds = {}
+        for ident, state in states.items():
+            if ident not in match.left:
+                encoded = _json(_serialization_view(state))
+                if match.world_json.get(ident) != encoded:
+                    changed_worlds[ident] = encoded
+        return canonical['battle']['match_uuid'], _json(canonical), changed_worlds
+
     def _persist_many(self,matches):
         from battle_persistence import dump_arena
         import ranked_matches
-        # The graph snapshot is computed once per room, not once per viewer.
-        snapshots={m.room_id:dump_arena(m.arena) for m in matches}
+
+        # The worker owns these states. Prepare ordinary checkpoints before
+        # acquiring SQLite's writer lock. Settlement still prepares its
+        # dependent state after the ranking writes, inside the transaction.
+        checkpoints = []
+        for match in matches:
+            snapshot = dump_arena(match.arena)
+            finished = match.arena.pk['finished']
+            settle = finished and not match.state['battle'].get('completed_recorded')
+            encoded = None if settle else self._encode_checkpoint_state(match, match.states)
+            checkpoints.append((match, snapshot, 'finished' if finished else match.phase, encoded))
         db=self._db;results=[]
         try:
             db.execute('BEGIN IMMEDIATE')
-            for match in matches:
+            for match, snapshot, phase, encoded in checkpoints:
                 settled=merged=None
-                phase='finished' if match.arena.pk['finished'] else match.phase
-                if match.arena.pk['finished'] and not match.state['battle'].get('completed_recorded'):
+                if encoded is None:
                     settled,merged=ranked_matches.settle_shared(db,match.states,match.arena)
-                states=settled or match.states
-                canonical=_serialization_view(match.state)
-                canonical['multiplayer_players']=[dict(object_id=match.objects[ident],camp=state['room']['camp'],state=state)
-                                                  for ident,state in states.items()]
-                if settled is not None:
-                    canonical['battle'].update(completed_recorded=True,rank_result=merged)
+                    encoded = self._encode_checkpoint_state(match, settled or match.states, merged)
+                match_uuid, state_json, world_json = encoded
                 db.execute('INSERT INTO multiplayer_matches VALUES(?,?,?,?,?,?) '
                            'ON CONFLICT(room_id) DO UPDATE SET match_uuid=excluded.match_uuid,phase=excluded.phase,'
                            'state=excluded.state,arena=excluded.arena,updated_ms=excluded.updated_ms',
-                           (match.room_id,canonical['battle']['match_uuid'],phase,_json(canonical),snapshots[match.room_id],time.time_ns()//1000000))
-                world_json={}
-                for ident,state in states.items():
-                    if ident in match.left:continue
-                    encoded=_json(_serialization_view(state))
-                    if match.world_json.get(ident)!=encoded:
-                        db.execute('UPDATE worlds SET state=?,arena=NULL,updated_ms=? WHERE profile_id=?',
-                                   (encoded,time.time_ns()//1000000,ident))
-                        world_json[ident]=encoded
+                           (match.room_id, match_uuid, phase, state_json, snapshot, time.time_ns()//1000000))
+                for ident, world in world_json.items():
+                    db.execute('UPDATE worlds SET state=?,arena=NULL,updated_ms=? WHERE profile_id=?',
+                               (world, time.time_ns()//1000000, ident))
                 results.append((match,phase,settled,merged,world_json))
             db.commit()
         except BaseException:
@@ -916,6 +931,8 @@ class BattleService:
         for ident in waiting:self._queue_for(match,ident,self._snapshot_packets(match,ident))
 
     def _fanout(self,match,packets,*,loading=False):
+        if not packets:
+            return
         if _TRACE_ENABLED:
             for packet in packets:
                 if isinstance(packet, tuple) and len(packet) == 2:

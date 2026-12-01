@@ -9,6 +9,7 @@ import {randomUUID} from 'node:crypto';
 import {cpus, freemem, totalmem} from 'node:os';
 import {createConnection} from 'node:net';
 import {setTimeout as delay} from 'node:timers/promises';
+import {performanceCases} from './scenarios/performance-cases.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const command = process.argv[2] ?? 'doctor';
@@ -19,10 +20,12 @@ const edge = process.env.BB_BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Ap
 const runs = join(root, '.artifacts/runs');
 const runId = randomUUID();
 const run = join(runs, runId);
+const performanceCase = Object.hasOwn(performanceCases, command) ? performanceCases[command] : undefined;
 const startedAt = Date.now();
 const inspect = ['inspect-match','inspect-negative'].includes(command);
 const scenario = {'inspect-match':'movement-replication','inspect-negative':'assertion-negative',
-  'shutdown-negative':'shutdown-negative',verify:'persistence-restart'}[command] ?? null;
+  'shutdown-negative':'shutdown-negative',verify:'persistence-restart'}[command] ??
+  (performanceCase !== undefined ? command : null);
 const isolated = scenario ? join(run, 'private') : run;
 const protocol = inspect ? (await import('./inspector/protocol-inspector.mjs')).createProtocolInspector(runId) : null;
 let tracing = false;
@@ -212,9 +215,11 @@ async function browser(name, url, visible = false) {
   let index = 0;
   const pending = new Map();
   const events = [];
+  const observers = new Set();
   const flush = () => writeFile(join(run, name + '.json'), JSON.stringify(events, null, 2));
   ws.addEventListener('message', ({data}) => {
     const msg = JSON.parse(data);
+    for (const observe of observers) observe(msg);
     pending.get(msg.id)?.(msg);
     if (tracing) protocol.observe(name, msg);
     // Keep event counts and error classes only. Never persist URLs, payloads or console arguments.
@@ -241,13 +246,18 @@ async function browser(name, url, visible = false) {
   const evaluate = async expression => (await call('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true})).result.value;
   await call('Runtime.enable');
   await call('Network.enable');
+  if (command === 'perf-browser-2' && process.env.BB_PERF_RENDERER === 'canvas')
+    await call('Page.addScriptToEvaluateOnNewDocument', {source: "localStorage.setItem('bb-renderer','canvas');"});
   const requestClose = () => {
     if (ws.readyState === WebSocket.OPEN)
       ws.send(JSON.stringify({id: ++index, method: 'Browser.close'}));
   };
   browserClosers.push(requestClose);
   await call('Page.navigate', {url: url + '/html5/'});
-  return {evaluate, flush, events, call, close: async () => {
+  return {evaluate, flush, events, call, observe: callback => {
+    observers.add(callback);
+    return () => observers.delete(callback);
+  }, close: async () => {
     requestClose();
     await waitFor(name + ' exit before restart', () => child.exitCode !== null || child.signalCode !== null, 15000);
   }, screenshot: async (label = name) => {
@@ -433,8 +443,23 @@ process.once('SIGINT', () => {
   void finish();
 });
 try {
+  if (performanceCase) {
+    const [players, pattern, seconds, probes = 'full'] = performanceCase;
+    const report = join(run, 'performance-server.json');
+    await mkdir(run, {recursive: true});
+    const result = await exec(process.platform === 'win32' ? python : 'python3', [...args,
+      join(root, 'dev/bench_battle.py'), '--players', String(players), '--pattern', pattern,
+      '--seconds', String(seconds), '--probes', probes, '--output', report],
+    {cwd: root, timeout: (seconds + 90) * 1000, windowsHide: true}).catch(error => {
+      if (typeof error.code !== 'number') throw error;
+      return error;
+    });
+    await writeFile(join(run, 'benchmark.log'), result.stdout + result.stderr);
+    record('isolated worker benchmark', result.code ? 'FAIL' : 'PASS',
+      existsSync(report) ? 'performance-server.json' : 'See benchmark.log');
+  } else {
   hostBeforeSample = sampleHost();
-  if (!['shutdown-negative','inspect-negative','inspect-match', 'doctor', 'check', 'setup', 'dev:server', 'dev:web', 'dev:editor', 'build:web', 'dev:client', 'dev:multiplayer', 'dev:web:multiplayer', 'test:smoke', 'verify'].includes(command))
+  if (!['shutdown-negative','inspect-negative','inspect-match', 'doctor', 'check', 'setup', 'dev:server', 'dev:web', 'dev:editor', 'build:web', 'dev:client', 'dev:multiplayer', 'dev:web:multiplayer', 'test:smoke', 'verify', 'perf-browser-2'].includes(command))
     throw new Error('Unknown command: ' + command);
   if (!['lobby', 'room', 'match'].includes(stopStage)) throw new Error('BB_SMOKE_STOP_AT must be lobby, room, or match');
   await doctor();
@@ -472,7 +497,8 @@ try {
       const clients = [];
       let hostCredentials;
       try {
-        const total = command === 'dev:client' || command === 'test:smoke' ? 1 : command === 'verify' ? 2 : count;
+        const total = command === 'dev:client' || command === 'test:smoke' ? 1 :
+          ['verify', 'perf-browser-2'].includes(command) ? 2 : count;
         if (!Number.isInteger(total) || total < 2 && !['dev:client','test:smoke'].includes(command) || total > 10)
           throw new Error('Multiplayer requires BB_CLIENTS between 2 and 10');
         for (let i = 0; i < total; i++) {
@@ -533,6 +559,14 @@ try {
               !guest.actors.some(actor => actor.account === host.account))
             throw new Error('Battle views disagree on match identity or participants');
           record('match identity', 'PASS', 'Both loaded the same map, scene and human participants');
+          if (command === 'perf-browser-2') {
+            const {profileBrowser} = await import('./scenarios/browser-performance.mjs');
+            const observed = await profileBrowser([a, b], (name, data) =>
+              writeFile(join(run, name), JSON.stringify(data)));
+            record('browser combat profile', observed ? 'PASS' : 'FAIL',
+              'See performance-browser.json and Chromium CPU/GC artifacts');
+            await stopWithClients(clients, 'match');
+          } else {
           const remote = s => s.actors.find(actor => actor.account === host.account);
           const initial = remote(guest)?.at;
           if (!initial) throw new Error('Guest has no verified host position');
@@ -631,6 +665,7 @@ try {
             record('same-save recovery', 'PASS', 'Same host reached lobby; saved match marked interrupted with unchanged arena checkpoint');
           }
           }
+          }
         } else {
           await clients[0].screenshot();
         }
@@ -638,6 +673,7 @@ try {
           if (client.events.includes('Runtime.exceptionThrown')) throw new Error('Uncaught browser runtime exception');
       } finally { await Promise.all(clients.map(client => client.flush())); }
     }
+  }
   }
 } catch (error) {
   record(command, 'FAIL', error.code ? String(error.code) : error.message);

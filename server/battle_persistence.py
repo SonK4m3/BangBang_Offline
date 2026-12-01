@@ -135,9 +135,12 @@ def dump_arena(arena, now=None):
         events.append((due,order,owner,name,args))
     actors = {}
     for ident,actor in arena.actors.items():
-        defaults = getattr(actor,'_checkpoint_defaults',{})
-        actors[ident] = {k:v for k,v in vars(actor).items() if k not in STATIC
-                        and (k=='info' or k not in defaults or v!=defaults[k])}
+        defaults = getattr(actor, '_checkpoint_defaults', None)
+        if defaults:
+            actors[ident] = {k:v for k,v in vars(actor).items() if k not in STATIC
+                            and (k=='info' or k not in defaults or v!=defaults[k])}
+        else:
+            actors[ident] = {k:v for k,v in vars(actor).items() if k not in STATIC}
     return encode(dict(version=VERSION,at=arena.clock() if now is None else now,
                        serial=arena.serial,event_serial=arena.event_serial,
                        actors=actors,

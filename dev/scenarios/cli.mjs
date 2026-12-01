@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join, resolve, basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {performanceCases} from './performance-cases.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const bootstrap = join(root, 'dev', 'bootstrap.mjs');
@@ -13,6 +14,7 @@ const definitions = Object.freeze({
   'persistence-restart': {command: 'verify', expect: 'pass'},
   'assertion-negative': {command: 'inspect-negative', expect: 'negative', failedCheck: 'controlled expectation'},
   'shutdown-negative': {command: 'shutdown-negative', expect: 'negative', failedCheck: 'server graceful shutdown'},
+  ...Object.fromEntries(Object.keys(performanceCases).map(id => [id, {command: id, expect: 'pass', benchmark: true}])),
 });
 
 function usageError(message) { const error = new Error(message); error.code = 'USAGE'; throw error; }
@@ -78,7 +80,8 @@ async function main(argv) {
   }
   if (action === 'playtest') {
     const results = [];
-    for (const id of Object.keys(definitions)) results.push(await execute(id));
+    for (const [id, definition] of Object.entries(definitions))
+      if (!definition.benchmark) results.push(await execute(id));
     return {status: results.every(result => result.status === 'PASS') ? 'PASS' : 'FAIL', results};
   }
   usageError('usage: scenario:list | scenario:run <id> | scenario:report <run-id> | inspect:game | inspect:protocol | playtest');
