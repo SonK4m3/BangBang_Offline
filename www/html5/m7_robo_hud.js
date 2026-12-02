@@ -247,6 +247,7 @@ export class RoboHud {
     this.addNativeHighlightFilters();
     this.root.hidden = true; this.rows = new Map(); this.last = null;
     this.catalog = null; this.missing = new Set(); this.listeners = [];
+    this.boundImages = new WeakMap();
     this.skillHover = null;
     this.animationTargets = new Set();
     this.title = this.make('div', 'm7-map-title');
@@ -396,14 +397,21 @@ export class RoboHud {
     return node;
   }
   bindImage(node, name, dimensions = true) {
+    const cached = this.boundImages.get(node);
+    if (cached && cached.name === name && cached.dimensions === dimensions) return cached.asset;
     const asset = typeof name === 'object' ? name : roboHudAsset(this.catalog, name);
     const usable = asset?.url && asset.status !== 'missing' && !String(asset.url).endsWith('.swf');
     node.hidden = !usable;
-    if (!usable) { if (name && typeof name === 'string') this.missing.add(name); return null; }
+    if (!usable) {
+      this.boundImages.delete(node);
+      if (name && typeof name === 'string') this.missing.add(name);
+      return null;
+    }
     if (node.getAttribute('src') !== asset.url) node.src = asset.url;
     if (dimensions && finite(asset.width) && finite(asset.height)) {
       node.width = asset.width; node.height = asset.height;
     }
+    this.boundImages.set(node, {name, dimensions, asset});
     return asset;
   }
   paintModeScore(mode,selfCamp) {

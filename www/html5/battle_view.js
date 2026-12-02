@@ -38,6 +38,14 @@ import {drawWorldBossHud} from './m81330_worldboss_hud.js';
 import {nativeSequenceAdditive} from './m81332_visual_fixes.js';
 
 const $ = id => document.getElementById(id);
+const fieldText = new WeakMap();
+function setFieldText(node, value) {
+  if (!node) return;
+  const text = value == null ? '' : String(value);
+  if (fieldText.get(node) === text) return;
+  fieldText.set(node, text);
+  node.textContent = text;
+}
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const radians = degrees => degrees * Math.PI / 180;
 const bodyAngle = direction => direction === 8 ? 0 : ((direction + 7) % 8) * Math.PI / 4;
@@ -102,10 +110,11 @@ export class BattleView {
         }
         this.shake.trigger(type, owner, this.client.combat?.selfObjectId, now);
       });
-    this.sceneItems = new SceneItemRenderer(store, resource => resourceSequence(store, resource));
+    this.sceneItems = new SceneItemRenderer(store, resource => this.sequenceOf(resource));
     this.frameTimes = []; this.drawTimes = []; this.frames = 0; this.lastFrameAt = null;
     this.lastHudAt = 0; this.resultSeen = null; this.error = null; this.animationStart = 0;
     this.positions = new Map(); this.buffFirstSeen = new Map(); this.bodyTimelines = new Map(); this.metrics = {};
+    this.frameAppearances = new Map(); this.frameNpcTemplates = new Map(); this.frameSequences = new Map();
     this.nativeBodies = new Map(); this.skillNames = null;
     this.companionClocks=new Map();
     this.pveBossHud=new PveBossHud();
@@ -211,7 +220,7 @@ export class BattleView {
     this.frame = this.frame.bind(this); this.raf = requestAnimationFrame(this.frame);
   }
 
-  message(text) { $('battle-input-message').textContent = text; this.messageAt = performance.now(); }
+  message(text) { setFieldText($('battle-input-message'), text); this.messageAt = performance.now(); }
 
   update(state) {
     const render = state.play.render, inScene = ['loading', 'scene'].includes(state.play.phase);
@@ -220,7 +229,7 @@ export class BattleView {
       $('battle-scope').textContent = render.message;
     }
     $('battle-loading').hidden = !this.surface.lost && state.phase === 'ready' && render?.phase === 'ready' && state.play.phase === 'scene';
-    $('battle-loading').textContent = this.surface.lost ? 'Đang khôi phục hình ảnh…' : state.phase !== 'ready' ? state.message : render?.message || 'Đang nhận scene…';
+    setFieldText($('battle-loading'), this.surface.lost ? 'Đang khôi phục hình ảnh…' : state.phase !== 'ready' ? state.message : render?.message || 'Đang nhận scene…');
     if (!clientReady(state)) this.input.releaseAll();
     if (this.client.sceneAssets?.supported && this.prepared !== this.client.sceneAssets) {
       this.prepared = this.client.sceneAssets;
@@ -337,6 +346,7 @@ export class BattleView {
     if (this.error) return;
     this.frameNow = now;
     (this.framePoses ||= new Map()).clear();
+    this.frameAppearances.clear(); this.frameNpcTemplates.clear(); this.frameSequences.clear();
     const begun = performance.now();
     try {
       const self = state.actors[String(state.selfObjectId)];
@@ -433,7 +443,7 @@ export class BattleView {
         const [id, epoch, change] = String(key).split(':').map(Number);
         const actor = state.actors[String(id)] || state.objects[String(id)];
         if (!liveActorIds.has(id) || actor?.lifeEpoch !== epoch
-            || (actorAppearance(this.prepared.catalog, actor, state).transition?.sequence ?? 0) !== change) this.bodyTimelines.delete(key);
+            || (this.appearanceOf(actor, state).transition?.sequence ?? 0) !== change) this.bodyTimelines.delete(key);
       }
       for (const records of [this.nativeBodies, this.nativeStatuses, this.nativeSpeedTrails, this.nativeCannons,this.companionClocks]) for (const key of records.keys()) {
         const [id, epoch] = String(key).split(':').map(Number);
@@ -490,7 +500,7 @@ export class BattleView {
     for (const point of this.prepared.map.portals || []) {
       const status = state.portals[String(point.index)];
       if (!status) continue; // Never invent portal availability before S1589.
-      const sequence = resourceSequence(this.store, point.resources[String(status.state)]);
+      const sequence = this.sequenceOf(point.resources[String(status.state)]);
       if (!sequence?.frames?.length) continue;
       const index = portalFrame(sequence, now - status.changedAt);
       // Native loader sits at (-ICON_EDGE/2, -ICON_EDGE/2), not at the
@@ -758,7 +768,7 @@ export class BattleView {
 
   drawActor(actor, state, now) {
     const catalog = this.prepared.catalog;
-    const {visualBaseExternalId: baseExternalId, externalId: external, appearance, transition, shadow} = actorAppearance(catalog, actor, state);
+    const {visualBaseExternalId: baseExternalId, externalId: external, appearance, transition, shadow} = this.appearanceOf(actor, state);
     if (!appearance) { this.store.recordMissing(`appearance:${external}`, 'binding_absent'); return; }
     const position = this.poseOf(actor, now);
     const inheritedFacing = shadow && actor.verifiedPosition?.source === 'snapshot';
@@ -897,7 +907,7 @@ export class BattleView {
       if (Number(row?.nEffectType) === 61) continue; // SceneBuffModel owns separate links by instance.
       const isBottom = staticNpc ? Number(row?.iBuffLayer) !== 0 : [1, 2].includes(Number(row?.iBuffLayer));
       if (!row?.resources?.szBuffSwf || isBottom !== bottom) continue;
-      const sequence = resourceSequence(this.store, row.resources.szBuffSwf);
+      const sequence = this.sequenceOf(row.resources.szBuffSwf);
       if (!sequence) continue;
       const key = `${actor.objectId}:${actor.lifeEpoch}:${buff.templateId}`;
       if (!this.buffFirstSeen.has(key)) {
@@ -930,6 +940,26 @@ export class BattleView {
     }
   }
 
+  appearanceOf(actor, state) {
+    if (!actor) return actorAppearance(this.prepared.catalog, actor, state);
+    const key = actor.objectId;
+    if (this.frameAppearances.has(key)) return this.frameAppearances.get(key);
+    const value = actorAppearance(this.prepared.catalog, actor, state);
+    this.frameAppearances.set(key, value);
+    return value;
+  }
+
+  sequenceOf(resource, options = {}) {
+    if (!resource) return null;
+    let byResource = this.frameSequences.get(resource);
+    if (!byResource) { byResource = new Map(); this.frameSequences.set(resource, byResource); }
+    const key = `${options.kind || 'movie'}:${options.exhibit?.nBulletId ?? ''}`;
+    if (byResource.has(key)) return byResource.get(key);
+    const value = resourceSequence(this.store, resource, options);
+    byResource.set(key, value);
+    return value;
+  }
+
   poseOf(actor, now) {
     // One visual pose per actor per rendered timestamp. Sort, draw, links,
     // overlays and sound all read the same value; anything with a different
@@ -944,7 +974,7 @@ export class BattleView {
     const npc = (object.objectId >>> 26) === 3 && BattleView.prototype.mapNpcTemplate.call(this, object);
     if (npc) return Number(npc.raw.nSortWeight) || 0;
     const catalog = this.prepared.catalog;
-    const external = actorAppearance(catalog, object, this.client?.combat).baseExternalId;
+    const external = this.appearanceOf(object, this.client?.combat).baseExternalId;
     // CTank.initTankEquip installs the base sort weight before initBuff;
     // changeTankOutlook replaces components without changing that weight.
     return Number(catalog.appearances[String(external)]?.raw.nSortWeight) || 0;
@@ -955,7 +985,7 @@ export class BattleView {
       if (!template) return;
       const field = nativeNpcImageField(object.hp, object.maxHp);
       const resource = template.resources[field] || template.resources.szImageFile;
-      const sequence = resourceSequence(this.store, resource);
+      const sequence = this.sequenceOf(resource);
       const position = {x: object.x, y: object.y};
       this.drawBuffs(object, position, 0, 0, now, true, 1, true);
       let drawn = false;
@@ -967,7 +997,7 @@ export class BattleView {
       this.mapNpcDiagnostics.set(object.objectId, {templateId: object.templateId,
         displayTemplateId: template.raw.nTemplateId, camp: object.camp,
         field, logical: resource?.logical, drawn, hp: object.hp, maxHp: object.maxHp});
-      const gun = resourceSequence(this.store, template.resources[`${field}Gun`] || template.resources.szImageFileGun);
+      const gun = this.sequenceOf(template.resources[`${field}Gun`] || template.resources.szImageFileGun);
       if (gun) {
         const rotation = radians(object.cannonAngle || 0);
         this.drawSequence(gun, 0, object.x, object.y, rotation);
@@ -987,7 +1017,7 @@ export class BattleView {
     for (const bullet of Object.values(state.projectiles)) {
       const exhibit = bulletExhibit(this.prepared.catalog, bullet, state);
       if (!exhibit || exhibitLifecycle(exhibit).layer !== layer) continue;
-      const sequence = resourceSequence(this.store, exhibit.resources?.szBulletImage, {kind: 'bullet', exhibit});
+      const sequence = this.sequenceOf(exhibit.resources?.szBulletImage, {kind: 'bullet', exhibit});
       const destination = projectileDestination(bullet, this.prepared.catalog.skills[String(bullet.templateId)], this.geometry);
       const position = visualProjectilePosition(bullet, now, destination);
       if (!sequence) {
@@ -1027,8 +1057,12 @@ export class BattleView {
   }
 
   mapNpcTemplate(object) {
-    return mapNpcDisplayTemplate(this.prepared?.catalog, this.prepared?.map,
+    const key = object?.objectId;
+    if (this.frameNpcTemplates.has(key)) return this.frameNpcTemplates.get(key);
+    const value = mapNpcDisplayTemplate(this.prepared?.catalog, this.prepared?.map,
       object, this.client?.combat);
+    this.frameNpcTemplates.set(key, value);
+    return value;
   }
 
   drawLinkBuffs(state, now) {
@@ -1041,7 +1075,7 @@ export class BattleView {
         seen.add(buff.instanceId);
         const caster = state.actors[String(buff.casterId)] || state.objects[String(buff.casterId)];
         if (!caster || caster.removed) continue;
-        const sequence = resourceSequence(this.store, row.resources?.szBuffSwf);
+        const sequence = this.sequenceOf(row.resources?.szBuffSwf);
         if (!sequence) continue;
         if (sequence.derived?.mode !== 'distance-frames') {
           this.store.recordMissing(`link-buff:${buff.templateId}`, 'distance_descriptor_required'); continue;
@@ -1076,7 +1110,7 @@ export class BattleView {
   syncEngineSounds(actors, state, now) {
     const active = new Set();
     for (const actor of actors) {
-      const {appearance} = actorAppearance(this.prepared.catalog, actor, state);
+      const {appearance} = this.appearanceOf(actor, state);
       const engine = appearance?.engine, sound = engine?.resources?.strReuseB || engine?.resources?.engineSound;
       if (!sound) continue;
       const loopId = `${actor.objectId}:${actor.lifeEpoch}:engine:${engine.componentId}`;
@@ -1180,25 +1214,25 @@ export class BattleView {
     const spectator = this.spectator.snapshot();
     const rows = this.teamHud.update(state, this.prepared.catalog, now, spectator,
       this.client.state.phase === 'ready');
-    $('battle-team-count').textContent = `${rows.filter(row => !row.dead).length}/${rows.length} đang sống`;
+    setFieldText($('battle-team-count'), `${rows.filter(row => !row.dead).length}/${rows.length} đang sống`);
     $('spectate-next').hidden = !self.dead || !!state.result;
     $('spectate-next').disabled = !spectator.canSwitch || this.client.state.phase !== 'ready';
     const watched = state.actors[String(spectator.followObjectId)];
-    $('spectate-status').textContent = spectator.mode === 'spectating'
+    setFieldText($('spectate-status'), spectator.mode === 'spectating'
       ? `Đang theo dõi ${signName(this.prepared.catalog, watched)} · Bấm bản đồ hoặc chọn đồng đội để đổi góc nhìn.`
       : spectator.mode === 'death-delay' ? 'Đang chờ chuyển góc nhìn sang đồng đội…'
         : spectator.mode === 'waiting' && self.dead ? 'Chưa có đồng đội còn sống để theo dõi.'
-          : 'HP, MP, khiên và hồi Space riêng của từng tank.';
-    $('score-blue').textContent = state.scores.camp1 ?? '—'; $('score-red').textContent = state.scores.camp2 ?? '—';
+          : 'HP, MP, khiên và hồi Space riêng của từng tank.');
+    setFieldText($('score-blue'), state.scores.camp1 ?? '—'); setFieldText($('score-red'), state.scores.camp2 ?? '—');
     const clock = serverTimeAt(state, now);
     const remaining = clock && state.startedAt != null ? Math.max(0,
       Number(this.prepared.map.raw.iTime) - (Number(clock) / 1000 - state.startedAt)) : null;
-    $('battle-clock').textContent = state.result ? timeText(state.result.battleTime)
-      : remaining == null ? '—:—' : timeText(Math.ceil(remaining));
+    setFieldText($('battle-clock'), state.result ? timeText(state.result.battleTime)
+      : remaining == null ? '—:—' : timeText(Math.ceil(remaining)));
     $('battle-clock').title = 'Thời gian hiển thị theo đồng hồ server; kết quả chỉ mở khi server kết thúc trận.';
-    $('battle-tank-name').textContent = signName(this.prepared.catalog, self);
+    setFieldText($('battle-tank-name'), signName(this.prepared.catalog, self));
     for (const [field, max, label] of [['hp', 'maxHp', 'HP'], ['mp', 'maxMp', 'MP']]) {
-      $(`battle-${field}`).textContent = `${self[field]} / ${self[max]} ${label}`;
+      setFieldText($(`battle-${field}`), `${self[field]} / ${self[max]} ${label}`);
       $(`battle-${field}-fill`).style.width = `${clamp(self[field] / Math.max(1, self[max]), 0, 1) * 100}%`;
     }
     const flags = [];
@@ -1207,33 +1241,33 @@ export class BattleView {
     else if (controls.movementBlocked) flags.push('Đang bị hạn chế di chuyển');
     if (controls.blockedSlots.length) flags.push('Một số kỹ năng đang bị khóa');
     if (controls.unknownTemplates.length) flags.push('Đang chờ đối chiếu buff');
-    $('battle-self-status').textContent = flags.join(' · ');
+    setFieldText($('battle-self-status'), flags.join(' · '));
     for (const [id, slot] of [['skill-e', 1], ['skill-r', 10], ['skill-space', 2]]) {
       const node = $(id), skill = cooldownView(state, self.objectId, slot, now);
       const row = this.prepared.catalog.skills[String(skill?.skillId)];
       const key = slot === 1 ? 'E' : slot === 10 ? 'R' : 'Space';
       const label = `${key} · ${row?.szName || 'Chưa có kỹ năng'}`;
-      node.querySelector('.skill-name').textContent = label;
+      setFieldText(node.querySelector('.skill-name'), label);
       node.title = row?.szDesc2 || row?.szName || label;
       const availability = this.input.castAvailability(slot, now), ready = availability.ready;
       node.disabled = !ready; node.classList.toggle('ready', ready);
-      node.querySelector('.skill-timer').textContent = skill?.remainingMs == null ? '—'
+      setFieldText(node.querySelector('.skill-timer'), skill?.remainingMs == null ? '—'
         : availability.cooldownIgnored && ready ? 'Sẵn sàng'
-          : skill.remainingMs > 0 ? `${(skill.remainingMs / 1000).toFixed(1)}s` : ready ? 'Sẵn sàng' : '—';
-      node.querySelector('.skill-charge').textContent = skill?.count >= 0
-        ? `${skill.count} lượt${skill.nextChargeRemainingMs > 0 ? ` · +1 sau ${(skill.nextChargeRemainingMs / 1000).toFixed(1)}s` : ''}` : '';
+          : skill.remainingMs > 0 ? `${(skill.remainingMs / 1000).toFixed(1)}s` : ready ? 'Sẵn sàng' : '—');
+      setFieldText(node.querySelector('.skill-charge'), skill?.count >= 0
+        ? `${skill.count} lượt${skill.nextChargeRemainingMs > 0 ? ` · +1 sau ${(skill.nextChargeRemainingMs / 1000).toFixed(1)}s` : ''}` : '');
     }
     const target = state.actors[String(input.targetId)] || state.objects[String(input.targetId)];
-    $('battle-target-name').textContent = target ? signName(this.prepared.catalog, target) : 'Trỏ chuột để chọn mục tiêu';
-    $('battle-target-hp').textContent = target ? `${target.hp}/${target.maxHp} HP${target.shield ? ` · Khiên ${target.shield}` : ''}`
-      : 'Giữ Shift khi dùng kỹ năng hỗ trợ để chọn bản thân.';
+    setFieldText($('battle-target-name'), target ? signName(this.prepared.catalog, target) : 'Trỏ chuột để chọn mục tiêu');
+    setFieldText($('battle-target-hp'), target ? `${target.hp}/${target.maxHp} HP${target.shield ? ` · Khiên ${target.shield}` : ''}`
+      : 'Giữ Shift khi dùng kỹ năng hỗ trợ để chọn bản thân.');
     const kda = selfKdaView(state);
-    $('battle-kda').textContent = `${kda.kills} tổng diệt · ${kda.deaths} chết · ${kda.assists} hỗ trợ`;
+    setFieldText($('battle-kda'), `${kda.kills} tổng diệt · ${kda.deaths} chết · ${kda.assists} hỗ trợ`);
     $('battle-kda').title = 'Tổng diệt gồm Robo theo trạng thái server; bảng kết quả ghi riêng số tank bị hạ.';
     $('battle-paused').hidden = input.active || self.dead || !!state.result || !this.client.canControl();
     const assets = this.store.stats();
-    $('battle-asset-status').textContent = `${this.surface.backend} · ${assets.loadedImages} ảnh đã tải`
-      + (assets.missing.length ? ` · ${assets.missing.length} tài nguyên hoặc cách hiển thị chưa được hỗ trợ trong bản này.` : '');
+    setFieldText($('battle-asset-status'), `${this.surface.backend} · ${assets.loadedImages} ảnh đã tải`
+      + (assets.missing.length ? ` · ${assets.missing.length} tài nguyên hoặc cách hiển thị chưa được hỗ trợ trong bản này.` : ''));
     $('battle-asset-status').title = assets.missing.slice(0, 20).map(item => `${item.logical}: ${item.reason}`).join('\n');
     if (state.result && this.resultSeen !== state.result) this.drawResult(state);
   }

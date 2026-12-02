@@ -24,6 +24,9 @@ from json_codec import dumps as _json_dumps
 
 log = logging.getLogger(__name__)
 TICK_SECONDS = .02
+# Periodic full world re-encode catches any missed dirty marking without giving
+# up most of the per-tick encode savings (50 checkpoints at 20 ms ≈ 1 s).
+WORLD_FULL_AUDIT_TICKS = 50
 LOADING_TIMEOUT = 20.0
 DISCONNECT_GRACE = 120.0
 QUEUE_BYTES = 4 * 1024 * 1024
@@ -196,6 +199,8 @@ class Match:
     dirty: bool = False
     inputs: deque = field(default_factory=deque)
     world_json: dict = field(default_factory=dict)
+    world_dirty: set = field(default_factory=set)
+    world_full_audit: int = 0
     clock_remainder: float = 0.0
 
     @property
@@ -497,6 +502,7 @@ class BattleService:
                                           for ident,state in states.items()]
         match=Match(room_id,canonical,states,objects,now_ms)
         match.connected=set(states)
+        match.world_dirty=set(states)
         match.mailboxes={ident:Mailbox() for ident in states}
         match.loaded={ident:0 for ident in states}
         with storage.for_profile(owner):
@@ -674,6 +680,7 @@ class BattleService:
             raise ValueError('Tiến trình tải phòng không hợp lệ.')
         match.loaded[profile]=progress
         match.states[profile]['battle']['loaded']=progress
+        match.world_dirty.add(profile)
         packet=(1709,struct.pack('<III',profile,15,progress))
         self._fanout(match,[packet],loading=True)
 
@@ -691,6 +698,7 @@ class BattleService:
         match.disconnected_at.pop(profile,None)
         match.loaded[profile]=100
         match.states[profile]['battle'].update(loaded=100,entered=True)
+        match.world_dirty.add(profile)
         if match.phase=='loading':
             if not (match.connected-match.entered-match.left):
                 return self._open_barrier(match,profile)
@@ -827,7 +835,7 @@ class BattleService:
     def _persist(self,match):
         self._persist_many([match])
 
-    def _encode_checkpoint_state(self, match, states, settlement=None):
+    def _encode_checkpoint_state(self, match, states, settlement=None, dirty=None):
         canonical = _serialization_view(match.state)
         canonical['multiplayer_players'] = [
             dict(object_id=match.objects[ident], camp=state['room']['camp'], state=state)
@@ -837,10 +845,11 @@ class BattleService:
             canonical['battle'].update(completed_recorded=True, rank_result=settlement)
         changed_worlds = {}
         for ident, state in states.items():
-            if ident not in match.left:
-                encoded = _json(_serialization_view(state))
-                if match.world_json.get(ident) != encoded:
-                    changed_worlds[ident] = encoded
+            if ident in match.left: continue
+            if dirty is not None and ident not in dirty: continue
+            encoded = _json(_serialization_view(state))
+            if match.world_json.get(ident) != encoded:
+                changed_worlds[ident] = encoded
         return canonical['battle']['match_uuid'], _json(canonical), changed_worlds
 
     def _persist_many(self,matches):
@@ -855,16 +864,19 @@ class BattleService:
             snapshot = dump_arena(match.arena)
             finished = match.arena.pk['finished']
             settle = finished and not match.state['battle'].get('completed_recorded')
-            encoded = None if settle else self._encode_checkpoint_state(match, match.states)
-            checkpoints.append((match, snapshot, 'finished' if finished else match.phase, encoded))
+            full = settle or match.world_full_audit <= 0
+            dirty = None if full else match.world_dirty
+            encoded = None if settle else self._encode_checkpoint_state(match, match.states, dirty=dirty)
+            checkpoints.append((match, snapshot, 'finished' if finished else match.phase, encoded, full))
         db=self._db;results=[]
         try:
             db.execute('BEGIN IMMEDIATE')
-            for match, snapshot, phase, encoded in checkpoints:
+            for match, snapshot, phase, encoded, full in checkpoints:
                 settled=merged=None
                 if encoded is None:
                     settled,merged=ranked_matches.settle_shared(db,match.states,match.arena)
-                    encoded = self._encode_checkpoint_state(match, settled or match.states, merged)
+                    encoded = self._encode_checkpoint_state(match, settled or match.states, merged,
+                                                             dirty=set(settled or match.states))
                 match_uuid, state_json, world_json = encoded
                 # One clock read and one executemany batch per match keeps the
                 # same committed bytes/rows while removing per-row statement
@@ -878,13 +890,15 @@ class BattleService:
                 if world_rows:
                     db.executemany('UPDATE worlds SET state=?,arena=NULL,updated_ms=? WHERE profile_id=?',
                                    world_rows)
-                results.append((match,phase,settled,merged,world_json))
+                results.append((match,phase,settled,merged,world_json,full))
             db.commit()
         except BaseException:
             db.rollback()
             raise
-        for match,phase,settled,merged,world_json in results:
+        for match,phase,settled,merged,world_json,full in results:
             match.world_json.update(world_json)
+            match.world_dirty.clear()
+            match.world_full_audit = WORLD_FULL_AUDIT_TICKS if full else max(0, match.world_full_audit - 1)
             if settled is not None:
                 for ident,state in settled.items():
                     match.states[ident].clear();match.states[ident].update(state)
@@ -1011,6 +1025,7 @@ class BattleService:
         match.inputs=deque(item for item in match.inputs if item[0]!=profile)
         match.disconnected_at.setdefault(profile,time.monotonic())
         match.states[profile]['battle']['entered']=False
+        match.world_dirty.add(profile)
         self._clear_mailbox(match,profile)
         self._commit_and_publish(match,[stop_move(match.arena.scene_id,actor.id,actor.position)])
 
@@ -1028,12 +1043,14 @@ class BattleService:
             finish(match.arena,match.clock())
             match.arena.pk['winner']=3-actor.camp
             match.states[profile]['battle']['forfeit']=True
+            match.world_dirty.add(profile)
             self._commit_and_publish(match,[settlement(match.arena)])
         elif not match.arena.pk['finished']:
             from combat_protocol import scene
             actor.position=actor.position_at(match.clock());actor.motion=None
             actor.generation+=1;actor.info['in_room']=False
             match.states[profile]['multiplayer_left']=True
+            match.world_dirty.add(profile)
             if actor.id==1:match.state['multiplayer_left']=True
             self._commit_and_publish(match,[scene(removed=(struct.pack('<I',actor.id),))])
         projected=self._snapshot_state(profile)

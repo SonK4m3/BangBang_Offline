@@ -274,6 +274,14 @@ function pushEffect(state, kind, now, value) {
     sourceSequence: state.sourceSequence, ...clone(value)});
 }
 
+// Drained effect consumers (BattleEffects, announcer, PvE HUD, skill names,
+// robo world) read only the sampled point from effect positions. Dropping the
+// bounded body-command histories keeps pushEffect's structuredClone from
+// deep-copying up to 128 commands for every fire/skill/HP/death/buff event.
+function effectPosition(position) {
+  return position ? {x: position.x, y: position.y} : null;
+}
+
 /** Drain every RAF. The renderer owns each drained animation's complete timeline. */
 export function takeCombatEffects(state) {
   const effects = state.effects;
@@ -299,12 +307,44 @@ function bodyCommandOrder(a, b) {
   return (a.at ?? a.startedAt) - (b.at ?? b.startedAt) || a.sequence - b.sequence;
 }
 
-function appendBodyCommand(commands, command) {
-  if (commands.some(value => value.key === command.key)) return;
-  commands.push(command);
-  commands.sort(bodyCommandOrder);
+const EMPTY_BODY_COMMANDS = Object.freeze([]);
+
+function containsBodyCommand(commands, commandKey) {
+  for (let index = 0; index < commands.length; index += 1)
+    if (commands[index].key === commandKey) return true;
+  return false;
+}
+
+// Histories stay sorted by bodyCommandOrder, so inserting at the ordering
+// position gives the same sequence a push + stable sort produced.
+function insertBodyCommand(commands, command) {
+  const last = commands[commands.length - 1];
+  if (!last || bodyCommandOrder(last, command) <= 0) commands.push(command);
+  else {
+    let low = 0, high = commands.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (bodyCommandOrder(commands[middle], command) <= 0) low = middle + 1;
+      else high = middle;
+    }
+    commands.splice(low, 0, command);
+  }
   if (commands.length > BODY_COMMAND_HISTORY_LIMIT)
     commands.splice(0, commands.length - BODY_COMMAND_HISTORY_LIMIT);
+}
+
+function appendBodyCommand(commands, command) {
+  if (containsBodyCommand(commands, command.key)) return;
+  insertBodyCommand(commands, command);
+}
+
+// Copy-on-append sampler variant: an unchanged history is shared instead of
+// copied, so a repeated visualPosition sample allocates no command array.
+function withBodyCommand(commands, command) {
+  if (containsBodyCommand(commands, command.key)) return commands;
+  const next = commands.slice();
+  insertBodyCommand(next, command);
+  return next;
 }
 
 function annotateBodyMotion(actor, motion, nativeMove = true, packetOrder = 0) {
@@ -320,25 +360,30 @@ function annotateBodyMotion(actor, motion, nativeMove = true, packetOrder = 0) {
 }
 
 function sampleBodyCommands(actor, motions, now) {
-  const bodyFacingCommands = [...(actor.bodyFacingCommands ?? [])];
-  const bodyAnimationCommands = [...(actor.bodyAnimationCommands ?? [])];
+  let bodyFacingCommands = actor.bodyFacingCommands ?? EMPTY_BODY_COMMANDS;
+  let bodyAnimationCommands = actor.bodyAnimationCommands ?? EMPTY_BODY_COMMANDS;
+  // Without a motion no command can appear. Share the retained histories;
+  // every consumer only reads them and retainBodyCommands copies on store.
+  if (!motions.length)
+    return {bodyCommandEpoch: actor.lifeEpoch, bodyFacingCommands, bodyAnimationCommands,
+      bodyAnimationCommand: bodyAnimationCommands.at(-1) ?? null};
   for (let index = 0; index < motions.length; index += 1) {
     const motion = motions[index];
     if (now < motion.startedAt) break;
     const serial = motion.bodyCommandSequence;
     if (!Number.isSafeInteger(serial)) continue;
     const prefix = `${actor.lifeEpoch}:${serial}`;
-    if (motion.turnsBody !== false) appendBodyCommand(bodyFacingCommands,
+    if (motion.turnsBody !== false) bodyFacingCommands = withBodyCommand(bodyFacingCommands,
       {...bodyCommand(motion), key: `${prefix}:front`, sequence: serial * 3,
         packetOrder: motion.packetOrder ?? 0, delayFactor: motion.moveType === 3 ? 2 : 1});
-    if (motion.bodyAnimationState) appendBodyCommand(bodyAnimationCommands,
+    if (motion.bodyAnimationState) bodyAnimationCommands = withBodyCommand(bodyAnimationCommands,
       {key: `${prefix}:begin`, sequence: serial * 3 + 1, at: motion.startedAt,
         state: motion.bodyAnimationState, packetOrder: motion.packetOrder ?? 0,
         reason: motion.moveType === 3 ? 'begin-dash' : 'begin-move'});
     // CTank/AINpcObject.moveEndHandle enters NONE only with no next step.
     // ObjThrowProxy instead calls releaseThrowProxy: no body state change.
     if (now >= motion.endsAt && motion.nativeMove !== false && !motions[index + 1])
-      appendBodyCommand(bodyAnimationCommands,
+      bodyAnimationCommands = withBodyCommand(bodyAnimationCommands,
         {key: `${prefix}:end`, sequence: serial * 3 + 2, at: motion.endsAt,
           state: 'idle', packetOrder: motion.packetOrder ?? 0, reason: 'move-end'});
   }
@@ -347,8 +392,14 @@ function sampleBodyCommands(actor, motions, now) {
 }
 
 function retainBodyCommands(actor, position) {
-  if (position.bodyFacingCommands) actor.bodyFacingCommands = clone(position.bodyFacingCommands);
-  if (position.bodyAnimationCommands) actor.bodyAnimationCommands = clone(position.bodyAnimationCommands);
+  // sampleBodyCommands shares the retained arrays when it appended nothing and
+  // otherwise returns fresh copies. Command objects are never mutated, so a
+  // shallow copy isolates later in-place appends without structured cloning
+  // up to 128 entries on every settle/cancel.
+  if (position.bodyFacingCommands && position.bodyFacingCommands !== actor.bodyFacingCommands)
+    actor.bodyFacingCommands = position.bodyFacingCommands.slice();
+  if (position.bodyAnimationCommands && position.bodyAnimationCommands !== actor.bodyAnimationCommands)
+    actor.bodyAnimationCommands = position.bodyAnimationCommands.slice();
 }
 
 function stopBodyAnimation(actor, now, reason, packetOrder = 0) {
@@ -495,7 +546,7 @@ function setHp(state, objectId, hp, now, modelEvent = true) {
   // NotifyHpVary's floating text (S1605). Preserve even delta0 for map NPCs;
   // the sound consumer applies each native model's own eligibility rule.
   if (modelEvent) pushEffect(state, 'modelHpUpdate', now, {objectId,
-    delta: hp - before, hp, position: visualPosition(actor, now),
+    delta: hp - before, hp, position: effectPosition(visualPosition(actor, now)),
     // BattleTool.isAced examines current TankModel HP at TANK_DEAD dispatch,
     // before a later update/respawn in the same rendering batch.
     campAced: hp === 0 && !!state.actors[key(objectId)]
@@ -507,7 +558,7 @@ function setHp(state, objectId, hp, now, modelEvent = true) {
     cancelMotion(actor, position); actor.dead = true; actor.deathAt = now; actor.buffs = {};
     actor.cannonAimHistory = [];
     pushEffect(state, 'death', now, {objectId, accountId: actor.accountId ?? null,
-      position, lifeEpoch: actor.lifeEpoch,
+      position: effectPosition(position), lifeEpoch: actor.lifeEpoch,
       // ActiveObjectLayer captures CTank.getBodyComponentId at death. Keep
       // the native buff transitions at this event, before a later packet can
       // restore an appearance or replace the same object's next life.
@@ -546,7 +597,8 @@ function handleFire(state, fire, now) {
   if (fire.objectId === state.selfObjectId
       && state.skills[key(state.selfObjectId)]?.['0']?.skillId === fire.templateId
       && state.selfFireRate != null) state.fireReadyAt = now + state.selfFireRate;
-  pushEffect(state, 'fire', now, {packet: fire, casterPosition: caster ? visualPosition(caster, now) : null});
+  pushEffect(state, 'fire', now, {packet: fire,
+    casterPosition: caster ? effectPosition(visualPosition(caster, now)) : null});
 }
 
 function recordCannonAim(actor, angle, now, kind = 'goal') {
@@ -587,8 +639,8 @@ function handleSkill(state, skill, now) {
   // EffectLayer anchors the cast movie at the caster's *current* view position,
   // after movement/snaps, and uses wire start coordinates only for its angle.
   pushEffect(state, 'skill', now, {packet: skill,
-    casterPosition: caster ? visualPosition(caster, now) : point(skill.startX, skill.startY),
-    targetPosition: target ? visualPosition(target, now) : point(skill.x, skill.y),
+    casterPosition: caster ? effectPosition(visualPosition(caster, now)) : point(skill.startX, skill.startY),
+    targetPosition: target ? effectPosition(visualPosition(target, now)) : point(skill.x, skill.y),
     startPosition: point(skill.startX, skill.startY), endPosition: point(skill.x, skill.y),
     casterLifeEpoch: caster?.lifeEpoch ?? null, targetLifeEpoch: target?.lifeEpoch ?? null,
     casterTankId: caster?.tankId ?? null, casterExternalId: caster?.externalId ?? null});
@@ -597,7 +649,7 @@ function handleSkill(state, skill, now) {
 function removeObject(state, objectId, now, reason) {
   const bullet = state.projectiles[key(objectId)];
   if (bullet) {
-    pushEffect(state, 'projectileRemoved', now, {bullet: clone(bullet), reason});
+    pushEffect(state, 'projectileRemoved', now, {bullet, reason});
     delete state.projectiles[key(objectId)]; return;
   }
   const actor = entity(state, objectId);
@@ -637,7 +689,7 @@ function applyUpdate(state, packet, now) {
     bullet.blownAt = now;
     // LinkBulletView keeps its rope after blow until an explicit removal. The
     // renderer resolves link/non-link from the asset catalog; retain wire data.
-    pushEffect(state, 'projectileBlow', now, {bullet: clone(bullet)});
+    pushEffect(state, 'projectileBlow', now, {bullet});
   }
   for (const value of packet.npcDeaths ?? []) {
     // AINpcModel.setAINpcDeadInfo stores the hunter point. This vector neither
@@ -784,7 +836,7 @@ export function applyCombatPacket(state, packet, now) {
         // same drained event instead of suppressing legitimate refreshes.
         pushEffect(state, 'buffAdded', now,
           {objectId: actor.objectId, lifeEpoch: actor.lifeEpoch, buff: packet.buff,
-            position: visualPosition(actor, now)});
+            position: effectPosition(visualPosition(actor, now))});
       }
       break;
     }
@@ -878,7 +930,7 @@ export function applyCombatPacket(state, packet, now) {
           caster.lastHurtRevealAt = now;
         }
         pushEffect(state, 'hpChange', now, {packet: change,
-          position: target ? visualPosition(target, now) : null});
+          position: target ? effectPosition(visualPosition(target, now)) : null});
       }
       break;
     }

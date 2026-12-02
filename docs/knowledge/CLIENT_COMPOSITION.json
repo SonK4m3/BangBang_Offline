@@ -1,8 +1,8 @@
 {
   "battle_view": {
     "imports": 35,
-    "lines": 1276,
-    "methods": 31,
+    "lines": 1310,
+    "methods": 35,
     "path": "www/html5/battle_view.js"
   },
   "dual_room_protocols": {

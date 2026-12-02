@@ -113,9 +113,14 @@ export class BattleInput {
 
   current(now) {
     if (this.destroyed || !Number.isFinite(now)) return null;
-    const options=nativeInputOptions(this.client.state?.meta?.settings);
-    if(this.inputOptions&&this.inputOptions.signature!==options.signature)this.releaseAll('settings');
-    this.inputOptions=options;
+    const settings=this.client.state?.meta?.settings;
+    // Meta updates replace the settings object; rebuilding the mapping and its
+    // signature on every input tick is pure churn when the reference is stable.
+    if (!this.inputOptions || this.inputOptionsSettings !== settings) {
+      const options=nativeInputOptions(settings);
+      if(this.inputOptions&&this.inputOptions.signature!==options.signature)this.releaseAll('settings');
+      this.inputOptions=options; this.inputOptionsSettings=settings;
+    }
     const state = this.client.combat;
     const self = state?.actors?.[String(state.selfObjectId)];
     const identity = {state, generation: this.client.generation, objectId: self?.objectId,
