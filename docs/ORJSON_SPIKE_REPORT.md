@@ -76,3 +76,8 @@ optional, fallback-safe change with a measured encode win and clean gates. Do
 not mark the full P1 persistence item accepted until the end-to-end tick/lock
 numbers are measured; the next action is a bounded A/B on the server lane or a
 commit/cleanup decision for the current worktree.
+
+**Measured follow-up:** [P1 tick/lock A/B report](P1_AB_REPORT.md) — two
+interleaved 10-player bursts show the current tree improving checkpoint/persist
+and command wait while SQLite commit p95 remains flat/worse; provisional accept
+on the isolated path only.

@@ -1,7 +1,8 @@
 # P1/P2 code-only batching note
 
-**Status:** CODE-ONLY, unverified. No build/test was run after these edits (owner
-request). Review before commit.
+**Status:** measured on the isolated 10-player burst; provisional accept. See
+[P1 tick/lock A/B report](P1_AB_REPORT.md) for the two interleaved pairs and
+caveats.
 **Date:** 2026-12-01. **Plan:** [Phase 3E plan](plans/PHASE_3E_PLAN.md) §3–§4.
 
 ## Change
