@@ -20,6 +20,7 @@ import time
 import uuid
 
 import storage
+from json_codec import dumps as _json_dumps
 
 log = logging.getLogger(__name__)
 TICK_SECONDS = .02
@@ -90,7 +91,7 @@ def drain_protocol_trace():
 
 
 def _json(value):
-    return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+    return _json_dumps(value)
 
 
 def _clean(state):
@@ -865,13 +866,18 @@ class BattleService:
                     settled,merged=ranked_matches.settle_shared(db,match.states,match.arena)
                     encoded = self._encode_checkpoint_state(match, settled or match.states, merged)
                 match_uuid, state_json, world_json = encoded
+                # One clock read and one executemany batch per match keeps the
+                # same committed bytes/rows while removing per-row statement
+                # dispatch inside the writer lock.
+                updated_ms = time.time_ns()//1000000
                 db.execute('INSERT INTO multiplayer_matches VALUES(?,?,?,?,?,?) '
                            'ON CONFLICT(room_id) DO UPDATE SET match_uuid=excluded.match_uuid,phase=excluded.phase,'
                            'state=excluded.state,arena=excluded.arena,updated_ms=excluded.updated_ms',
-                           (match.room_id, match_uuid, phase, state_json, snapshot, time.time_ns()//1000000))
-                for ident, world in world_json.items():
-                    db.execute('UPDATE worlds SET state=?,arena=NULL,updated_ms=? WHERE profile_id=?',
-                               (world, time.time_ns()//1000000, ident))
+                           (match.room_id, match_uuid, phase, state_json, snapshot, updated_ms))
+                world_rows = [(world, updated_ms, ident) for ident, world in world_json.items()]
+                if world_rows:
+                    db.executemany('UPDATE worlds SET state=?,arena=NULL,updated_ms=? WHERE profile_id=?',
+                                   world_rows)
                 results.append((match,phase,settled,merged,world_json))
             db.commit()
         except BaseException:
@@ -904,17 +910,25 @@ class BattleService:
         self._fanout(match,match.pending)
         match.pending=[];match.error=''
 
-    def _queue_for(self,match,ident,packets):
+    def _queue_for(self,match,ident,packets,filtered=None):
         mail=match.mailboxes[ident]
         with self._mail_lock:
             if mail.resync:return
         actor_id=match.objects[ident]
-        raw=[]
-        for packet in packets:
-            viewers=getattr(packet,'viewers',None)
-            if (viewers is not None and actor_id not in viewers) or actor_id in getattr(packet,'exclude',()):continue
-            raw.append(packet)
-        if not raw:return
+        if filtered is None:
+            filtered=any(getattr(packet,'viewers',None) is not None
+                         or getattr(packet,'exclude',None) for packet in packets)
+        if filtered:
+            raw=[]
+            for packet in packets:
+                viewers=getattr(packet,'viewers',None)
+                if (viewers is not None and actor_id not in viewers) or actor_id in getattr(packet,'exclude',()):continue
+                raw.append(packet)
+            if not raw:return
+        else:
+            # Common case: no viewer/exclude metadata, so the committed packet
+            # list is already identical for every recipient.
+            raw=packets
         # Presentation reads live arena/cosmetic metadata only in its owning
         # thread, after durability. Socket threads receive completed bytes.
         native=self._present(ident,raw)
@@ -933,13 +947,18 @@ class BattleService:
     def _fanout(self,match,packets,*,loading=False):
         if not packets:
             return
+        recipients = match.connected-match.left
+        if not recipients:
+            return
         if _TRACE_ENABLED:
             for packet in packets:
                 if isinstance(packet, tuple) and len(packet) == 2:
                     _trace_event(direction='outbound', message_id=packet[0], match=match)
-        for ident in match.connected-match.left:
+        filtered=any(getattr(packet,'viewers',None) is not None
+                     or getattr(packet,'exclude',None) for packet in packets)
+        for ident in recipients:
             if not loading and ident not in match.initialized:continue
-            self._queue_for(match,ident,packets)
+            self._queue_for(match,ident,packets,filtered)
 
     def drain(self,profile):
         return self._call('drain',int(profile))

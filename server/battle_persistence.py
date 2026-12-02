@@ -15,6 +15,7 @@ from pve_catalog import MAPS as PVE_MAPS
 from combat_protocol import scene, move_event
 from battle_participants import human, private
 from cpp_backend import encode_checkpoint_graph
+from json_codec import dumps as _dumps
 
 VERSION = 1
 STATIC = {'arena','state','clock','stats','skills','buffs','effects','dash_effect','_borrow_views','_checkpoint_defaults'}
@@ -50,7 +51,7 @@ EVENT_DATA_TIMES = {'stone_fall': (2,)}
 def encode(value):
     native_graph = encode_checkpoint_graph(value, Decimal, Shield, asdict)
     if native_graph is not NotImplemented:
-        return json.dumps(native_graph,separators=(',',':'),ensure_ascii=False)
+        return _dumps(native_graph)
     nodes,seen = [],{}
     scalars = (type(None),str,int,float,bool)
     scalar_types = frozenset(scalars)
@@ -92,7 +93,7 @@ def encode(value):
         return ref
     try:
         top = item(value)
-        return json.dumps(dict(root=top,nodes=nodes),separators=(',',':'),ensure_ascii=False)
+        return _dumps(dict(root=top,nodes=nodes))
     finally:
         # Break the recursive closure's self-reference. Otherwise each call
         # retains its temporary graph until a later cyclic-GC pause.
