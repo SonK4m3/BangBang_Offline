@@ -8,8 +8,16 @@ import struct
 
 
 def human(actor):
-    return bool(not actor.info.get('npc_template')
-                and actor.info.get('human', actor.id == 1))
+    # NPC/human ownership is fixed when the actor enters the arena; cache the
+    # static info lookup because packet filtering and hint sync call this very
+    # often. Do not cache `alive` or other per-tick state here.
+    try:
+        return actor._human_cache
+    except AttributeError:
+        value = bool(not actor.info.get('npc_template')
+                     and actor.info.get('human', actor.id == 1))
+        actor._human_cache = value
+        return value
 
 
 class TargetedPacket(tuple):

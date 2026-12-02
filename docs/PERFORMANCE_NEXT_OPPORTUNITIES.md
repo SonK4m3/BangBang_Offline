@@ -9,9 +9,12 @@ shares, not wall-clock promises.
 **Update 2026-12-02:** candidates 1–3 below were implemented and measured; see
 [PERFORMANCE_OPT3_REPORT.md](PERFORMANCE_OPT3_REPORT.md). The lower-priority
 input-options, HUD-text and robo-binding items were also implemented in
-[PERFORMANCE_NEXT3_REPORT.md](PERFORMANCE_NEXT3_REPORT.md). Candidate statuses in
-the table are historical; server packet presentation and authority rule
-profiling remain open.
+[PERFORMANCE_NEXT3_REPORT.md](PERFORMANCE_NEXT3_REPORT.md). Server packet
+presentation was profiled negative; authority hotspots are ranked in
+[SERVER_PROFILE_REPORT.md](SERVER_PROFILE_REPORT.md), including the round-2
+read-only template-row and map-object sorting micros. Candidate statuses in the
+table are historical; speed/buff caches, bot-AI decisions and deeper authority
+work remain open.
 
 ## What is already done or rejected
 

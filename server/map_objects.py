@@ -4,7 +4,7 @@ import struct
 from copy import deepcopy
 
 from battle_runtime import TankActions
-from combat_data import table_row
+from combat_data import table_row, table_row_readonly
 from combat_math import D,quantize
 from combat_geometry import rect_contact
 from combat_protocol import scene
@@ -32,7 +32,7 @@ def missile_target_present(target,now):
 
 class MapObject(TankActions):
     def __init__(self,arena,definition):
-        row=table_row('NpcTemplate_table.xml',nTemplateId=definition['template'])
+        row=table_row_readonly('NpcTemplate_table.xml',nTemplateId=definition['template'])
         ident=(3<<26)|definition['instance']
         info=dict(map_object=True,npc_template=definition['template'],tank_id=10000019,
                   tank_level=1,acct_id=0,name=row['szName'],in_room=True)
@@ -236,7 +236,7 @@ class MapObject(TankActions):
         raw=D(self.stats['iAttack'])*(D('1.2') if self.turret_hits>=5 else D(1))
         packets=self.shoot(self.turret_skill,self.position,dest,now,raw,school='physical',basic=True,context=shot,
                            through_walls=True,target=target if self.turret_skill==301 else None)
-        lifetime=int(table_row('SkillTemplate_table.xml',nId=self.turret_skill)['iLifeTime'])
+        lifetime=int(table_row_readonly('SkillTemplate_table.xml',nId=self.turret_skill)['iLifeTime'])
         self._queue(now+lifetime,'turret_shot_result',shot)
         return packets
 
@@ -300,7 +300,7 @@ def drop_item(arena,pos):
 
 def tick(arena,now):
     packets=[]
-    tanks=[a for a in arena.actors.values() if a.alive and not a.info.get('npc_template') and not a.in_stasis()]
+    tanks=sorted((a for a in arena.actors.values() if a.alive and not a.info.get('npc_template') and not a.in_stasis()),key=lambda a:a.id)
     for box in arena.actors.values():
         if box.info.get('map_turret'):packets+=box.fire_turret(now)
         if not box.info.get('map_object') or not box.repair_box or not box.alive:continue
@@ -309,13 +309,13 @@ def tick(arena,now):
             if not target or not target.alive or target.generation!=box.repair['generation']:
                 packets+=box.cancel_repair(now)
             else:continue
-        for tank in sorted(tanks,key=lambda a:a.id):
+        for tank in tanks:
             pos=tank.position_at(now)
             if (box.camp in (0,tank.camp) and tank.hp<tank.max_hp and now>=getattr(tank,'repair_ready_at',0)
                     and repair_contact(arena,box,pos,now)):
                 packets+=box.start_repair(tank,now);break
     for ident,item in list(arena.pk.setdefault('drops',{}).items()):
-        for tank in sorted(tanks,key=lambda a:a.id):
+        for tank in tanks:
             if math.dist(tank.position_at(now),item['pos'])>48:continue
             if item['template']==30110:
                 if tank.info.get('battle_level',1)>=20:continue
@@ -361,13 +361,13 @@ def enhance_shot(actor,flight,now):
     if not ammo or not actor.alive or actor.info.get('npc_template'):return []
     if (not flight['basic'] or flight['proc'] or flight['reflected']
             or flight['target'] is not None or flight['hits']):return []
-    base=table_row('TankBaseTemplate_table.xml',nTankId=actor.info['tank_id'])
+    base=table_row_readonly('TankBaseTemplate_table.xml',nTankId=actor.info['tank_id'])
     if flight['template']!=int(base['nBullet']):return []
     if flight['template']==386100:return [] # Tsubasa's native bouncing attack.
     # Native replacement, scatter and burst attacks keep their own rules.
     for template in actor.buff_started:
         if template in (203,204) or not actor.has_buff(template,now):continue
-        if int(table_row('BuffTemplate_table.xml',nBuffId=template)['nEffectType']) in (24,25,52):return []
+        if int(table_row_readonly('BuffTemplate_table.xml',nBuffId=template)['nEffectType']) in (24,25,52):return []
     if getattr(actor,'map_ammo_shot',None)==flight['attack_key']:return []
     actor.map_ammo_shot=flight['attack_key']
     ammo['remaining']-=1

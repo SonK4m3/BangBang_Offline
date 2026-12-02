@@ -66,6 +66,16 @@ def table_row(filename: str, **keys: int) -> dict[str, str]:
     return _matching_row(filename,str(database_path()),tuple(sorted(keys.items()))).copy()
 
 
+def table_row_readonly(filename: str, **keys: int) -> dict[str, str]:
+    """Return the cached template row for read-only hot paths.
+
+    Do not mutate the returned dict and do not store it in game state: it is the
+    shared _matching_row cache entry. Use table_row() when a caller needs an
+    isolated copy.
+    """
+    return _matching_row(filename,str(database_path()),tuple(sorted(keys.items())))
+
+
 def active_buff_effect_types(templates):
     """Static template lookup only; callers still filter live owner/expiry.
 

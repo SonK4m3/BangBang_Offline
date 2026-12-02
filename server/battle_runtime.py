@@ -14,7 +14,7 @@ import time
 
 from battle_entry import _tank_info, self_snapshot_packets
 from battle_map import BattleMap
-from combat_data import table_row, tank_stats, active_buff_effect_types
+from combat_data import table_row, table_row_readonly, tank_stats, active_buff_effect_types
 from combat_geometry import actor_contact, circle_contact, point_at, rect_contact
 from combat_math import D, Shield, apply_damage, damage_amount, heal, quantize
 from combat_protocol import move_event, skill_event, scene, stop_move
@@ -706,7 +706,7 @@ class TankActions:
                 continue  # Frozen Guild passives are already in base stats.
             if owner!=self.id or end<=now or template in (416412,416413,416415,416416,388112,336106,344207,358923,305110,305111,305112,305314,381203,381204,391103,391104,391105,330122):
                 continue  # Borrowed values are in stat_loans, these buffs show stacks.
-            row = table_row('BuffTemplate_table.xml',nBuffId=template)
+            row = table_row_readonly('BuffTemplate_table.xml',nBuffId=template)
             attribute = 10 if template==358607 else int(row.get('nTypeParam',0))
             if row.get('nEffectType')=='201' and attribute in attributes:
                 amount = D(row.get('fEffectValA','0'))+D(row.get('iStackAdd','0'))*(self.buff_stacks.get(template,1)-1)
@@ -756,7 +756,7 @@ class TankActions:
     def cleanse(self, now):
         packets = []
         for (owner,template) in list(self.active_buffs):
-            if owner==self.id and (table_row('BuffTemplate_table.xml',nBuffId=template).get('iAspect')=='-1'
+            if owner==self.id and (table_row_readonly('BuffTemplate_table.xml',nBuffId=template).get('iAspect')=='-1'
                     or template in (344207,344211,368305,368405) and self.buff_sources.get(template)!=self.id):
                 packets.extend(self.remove_buff(template,now))
         # Naruto's approved hit counter survives CC immunity, independently
@@ -821,7 +821,7 @@ class TankActions:
                 continue
             if 500101 <= template <= 508109 or 510801 <= template <= 510839:
                 continue
-            row = table_row('BuffTemplate_table.xml',nBuffId=template)
+            row = table_row_readonly('BuffTemplate_table.xml',nBuffId=template)
             if template==30106:
                 flat+=72  # Pickup is a flat speed bonus, not +7200%.
                 continue
@@ -869,7 +869,7 @@ class TankActions:
             return True
         types = self.buff_types(now)
         forced_basic = action=='attack' and getattr(self.arena,'forced_basic_actor',None)==self.id
-        charm = any(self.has_buff(t,now) and table_row('BuffTemplate_table.xml',nBuffId=t)['nEffectType']=='62'
+        charm = any(self.has_buff(t,now) and table_row_readonly('BuffTemplate_table.xml',nBuffId=t)['nEffectType']=='62'
                     and not (forced_basic and t==314304) for t in self.buff_started) if forced_basic else 62 in types
         if 30 in types or charm:  # stun/knockup or server-controlled charm
             return True
@@ -889,7 +889,7 @@ class TankActions:
         for (owner,template),(_,end) in self.active_buffs.items():
             if owner!=self.id or end<=now or not mask:
                 continue
-            row = table_row('BuffTemplate_table.xml',nBuffId=template)
+            row = table_row_readonly('BuffTemplate_table.xml',nBuffId=template)
             effect = int(row['nEffectType'])
             if effect==66 or effect==35 and slot!=0:
                 bits = int(row.get('fEffectValB',0))
