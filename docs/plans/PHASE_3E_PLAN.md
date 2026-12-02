@@ -62,6 +62,8 @@ Nhánh sau FE-01..03 theo thứ tự trong bảng dưới: P0 staging evidence �
 
 Code-only follow-up nằm trong cùng change set Phase 3E (`server/battle_persistence.py`, `server/multiplayer_battle.py`, `dev/bootstrap.mjs`, `dev/scenarios/cli.mjs`) và **chưa có phép đo sau sửa**; bước 1 của giai đoạn code là cặp đo baseline/after trước khi chấp nhận.
 
+Kế hoạch chi tiết cho ba slice (đo baseline, thiết kế, gate, rollback): [FE_SLICES_PLAN.md](FE_SLICES_PLAN.md).
+
 ### 1. Đo bản sửa hiện tại
 
 1. Ghi revision đối chứng và diff của bản ứng viên. Dùng đúng một phiên bản harness cho cả hai, cùng Python, backend, loại ổ, chế độ SQLite, bản đồ, đội hình và lịch cast. Tạo DB tách biệt mới cho mỗi lượt. Kiểm tra dung lượng ổ trước khi bắt đầu.

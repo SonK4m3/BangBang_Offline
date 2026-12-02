@@ -11,6 +11,7 @@ export class M4Connection extends M3Connection {
     this.prepareSceneAssets = prepareScene;
     this.combat = null; this.sceneAssets = null; this.preparation = null;
     this.lastClock = null;
+    this.snapshotTimer = null;
     this.inputStats = {sentMove: 0, sentSkill: 0, sentAutoBullet: 0, sentChannelAim: 0};
     this.getAim = () => null;
     this.prepareDynamicAssets = () => {};
@@ -31,9 +32,35 @@ export class M4Connection extends M3Connection {
 
   // DOM metadata is batched by app.js; the renderer reads combat directly on
   // RAF. Do not clone every map object and effect for each network frame.
-  update(values = {}) { Object.assign(this.state, values); this.onChange(super.snapshot()); }
+  // While a scene is live, packets only need a snapshot at the same cadence as
+  // the HUD batch; phase/error/busy updates (values present) still flush now.
+  update(values = {}) {
+    Object.assign(this.state, values);
+    if (this.state.phase === 'ready' && this.state.play?.phase === 'scene'
+        && !this.state.play.error && Object.keys(values).length === 0) {
+      this.scheduleSnapshot();
+      return;
+    }
+    this.flushSnapshot();
+  }
+
+  scheduleSnapshot() {
+    if (this.snapshotTimer != null) return;
+    const generation = this.generation;
+    this.snapshotTimer = setTimeout(() => {
+      this.snapshotTimer = null;
+      if (generation !== this.generation) return;
+      this.flushSnapshot();
+    }, 80);
+  }
+
+  flushSnapshot() {
+    if (this.snapshotTimer != null) { clearTimeout(this.snapshotTimer); this.snapshotTimer = null; }
+    this.onChange(super.snapshot());
+  }
 
   async connect(credentials = null, automatic = false) {
+    if (this.snapshotTimer != null) { clearTimeout(this.snapshotTimer); this.snapshotTimer = null; }
     this.combat = null; this.sceneAssets = null; this.preparation = null; this.lastClock = null;
     this.inputStats = {sentMove: 0, sentSkill: 0, sentAutoBullet: 0, sentChannelAim: 0};
     return super.connect(credentials, automatic);

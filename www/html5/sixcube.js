@@ -19,14 +19,25 @@ export class SixcubeStream {
       this.ready = true;
       this.onHandshake();
     }
-    while (this.buffer.length >= 2) {
-      const length = this.buffer[0] | (this.buffer[1] << 8);
-      if (length < 8 || length > 65535) throw new Error('Bad Sixcube frame length: ' + length);
-      if (this.buffer.length < length) break;
-      const frame = this.buffer.slice(0, length);
-      const msgId = frame[2] | (frame[3] << 8);
-      this.onFrame({ msgId, payload: frame.slice(8), raw: frame });
-      this.buffer = this.buffer.slice(length);
+    // One cursor over the reassembled buffer; compact the tail once per push
+    // instead of copying the remaining buffer after every packet. raw/payload
+    // stay independent copies per the framing contract.
+    let offset = 0;
+    try {
+      while (this.buffer.length - offset >= 2) {
+        const length = this.buffer[offset] | (this.buffer[offset + 1] << 8);
+        if (length < 8 || length > 65535) throw new Error('Bad Sixcube frame length: ' + length);
+        const end = offset + length;
+        if (this.buffer.length < end) break;
+        const msgId = this.buffer[offset + 2] | (this.buffer[offset + 3] << 8);
+        const raw = this.buffer.slice(offset, end);
+        this.onFrame({ msgId, payload: this.buffer.slice(offset + 8, end), raw });
+        offset = end;
+      }
+    } finally {
+      // On a throw, keep the old consumer contract: frames already delivered are
+      // removed, the frame whose callback threw stays for a later push.
+      if (offset) this.buffer = this.buffer.slice(offset);
     }
     if (this.buffer.length > 1024 * 1024) throw new Error('Stream buffer overflow');
   }

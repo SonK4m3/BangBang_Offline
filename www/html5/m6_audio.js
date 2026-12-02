@@ -119,9 +119,10 @@ export class NativeBattleAudio {
   }
 
   keepLoops(ids) {
-    for (const loopId of new Set([...this.loops.keys(), ...this.pendingLoops.keys()])) {
-      if (!ids.has(loopId)) this.stopLoop(loopId);
-    }
+    // Remove entries in place instead of allocating a Set of both maps on every
+    // rendered frame; deleting the current key during Map iteration is safe.
+    for (const loopId of this.loops.keys()) if (!ids.has(loopId)) this.stopLoop(loopId);
+    for (const loopId of this.pendingLoops.keys()) if (!ids.has(loopId)) this.stopLoop(loopId);
   }
 
   stopAll() {

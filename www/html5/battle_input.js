@@ -66,6 +66,7 @@ export class BattleInput {
     this.lastReason = null; this.pointerId = null;
     this.portraitAccountId = null;
     this.hoveredSkill = null; this.rangeFeedback = null;
+    this.pendingCast = null;
     if (typeof canvas.tabIndex === 'number' && canvas.tabIndex < 0) canvas.tabIndex = 0;
     this.listen(canvas, 'pointerdown', event => {if(event.pointerType!=='mouse')this.pointerDown(event);});
     // Mouse edges must include secondary buttons while another remains held.
@@ -165,9 +166,49 @@ export class BattleInput {
     this.targetId = 0; this.active = false; this.lastReason = reason;
     this.portraitAccountId = null;
     this.hoveredSkill = null; this.rangeFeedback = null;
+    this.clearPending();
     this.autoKey=null;
     if(['session','destroyed','escape','settings'].includes(reason))this.autoFire=false;
     if (this.channel) this.channel.suspended = true;
+  }
+
+  /** Presentation-only "request sent, waiting for the server" marker. It is
+   * never a hit/damage/cooldown success state; any server skill packet for the
+   * self actor clears it, and the timeout prevents a stuck label. */
+  beginPending(slot, skillId, now) {
+    if (!slot) return; // Basic fire has no skill button and is locally predicted.
+    this.pendingCast = {slot, skillId, at: now, expiresAt: now + 1500};
+    this.syncPending();
+  }
+
+  clearPending() {
+    if (!this.pendingCast) return;
+    this.pendingCast = null;
+    this.syncPending();
+  }
+
+  syncPending() {
+    const buttons = this.document?.querySelectorAll?.('[data-skill-slot]');
+    if (!buttons) return;
+    for (const node of buttons) {
+      const pending = !!this.pendingCast && Number(node.dataset.skillSlot) === this.pendingCast.slot;
+      node.classList.toggle('pending', pending);
+      if (pending) node.setAttribute('aria-busy', 'true');
+      else node.removeAttribute('aria-busy');
+    }
+  }
+
+  updatePending(now) {
+    const pending = this.pendingCast;
+    if (!pending) return;
+    const state = this.client.combat;
+    const self = state ? state.actors?.[String(state.selfObjectId)] : null;
+    // handleSkill sets lastSkillAim only when the self actor casts; any later
+    // self cast packet for the same skill acknowledges this request.
+    const ack = self?.lastSkillAim;
+    if ((ack?.receivedAt ?? -Infinity) >= pending.at
+        && (!pending.skillId || ack.skillId === pending.skillId)) return this.clearPending();
+    if (now >= pending.expiresAt) this.clearPending();
   }
 
   pointerMove(event) {
@@ -470,6 +511,7 @@ export class BattleInput {
     if (!this.client.useSkill(1, targetId, x, y)) return false;
     this.selectedSlot = 0; this.selectedEntry = null;
     this.lastAction = {slot: 1, skillId: entry.skillId, targetId, x, y, at: now, source: 'portrait'};
+    this.beginPending(1, entry.skillId, now);
     this.rangeFeedback = null;
     this.lastReason = null;
     return true;
@@ -542,6 +584,7 @@ export class BattleInput {
     else if (slot) this.rangeFeedback = null;
     if (slot === 0) this.lastBasicRequestAt = now;
     this.lastAction = {slot, skillId: entry.skillId, targetId, x, y, at: now};
+    this.beginPending(slot, entry.skillId, now);
     this.lastReason = null;
     return true;
   }
@@ -618,6 +661,7 @@ export class BattleInput {
   tick(now = this.now()) {
     const current = this.current(now);
     if (!current) return;
+    this.updatePending(now);
     if (!this.active) { this.updateChannel(current, now); return; }
     this.projectAim(current);
     this.refreshTarget(current, now);
@@ -638,7 +682,8 @@ export class BattleInput {
       channelActive: !!this.channel,
       channelAim: this.channel?.aim ? Object.freeze({...this.channel.aim}) : null,
       cannonAngle: this.channel?.angle ?? null, // degrees; north=0, clockwise positive
-      lastReason: this.lastReason, lastAction: this.lastAction ? Object.freeze({...this.lastAction}) : null});
+      lastReason: this.lastReason, lastAction: this.lastAction ? Object.freeze({...this.lastAction}) : null,
+      pending: this.pendingCast ? Object.freeze({...this.pendingCast}) : null});
   }
 
   destroy() {

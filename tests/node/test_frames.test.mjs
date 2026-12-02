@@ -47,6 +47,104 @@ test('multiple frames in one chunk', () => {
   assert.deepEqual(frames.map(frame => frame.msgId), [1, 2]);
 });
 
+test('many frames in one chunk keep order, payloads and raw headers', () => {
+  const {stream, frames} = collect();
+  stream.push(Uint8Array.from([0, 0]));
+  const encoded = [];
+  for (let index = 0; index < 256; index++) {
+    encoded.push(encodeFrame(index, new Uint8Array([index & 0xff, (index + 1) & 0xff])));
+  }
+  const combined = new Uint8Array(encoded.reduce((size, frame) => size + frame.length, 0));
+  let offset = 0;
+  for (const frame of encoded) { combined.set(frame, offset); offset += frame.length; }
+  stream.push(combined);
+  assert.equal(frames.length, 256);
+  for (let index = 0; index < 256; index++) {
+    assert.equal(frames[index].msgId, index);
+    assert.deepEqual([...frames[index].payload], [index & 0xff, (index + 1) & 0xff]);
+    assert.equal(frames[index].raw.length, encoded[index].length);
+    assert.equal(frames[index].raw[0] | (frames[index].raw[1] << 8), encoded[index].length);
+  }
+});
+
+test('a frame split across three chunks completes once', () => {
+  const {stream, frames} = collect();
+  stream.push(Uint8Array.from([0, 0]));
+  const frame = encodeFrame(321, Uint8Array.from([7, 8, 9, 10, 11]));
+  const third = Math.ceil(frame.length / 3);
+  stream.push(frame.subarray(0, third));
+  stream.push(frame.subarray(third, third * 2));
+  assert.equal(frames.length, 0);
+  stream.push(frame.subarray(third * 2));
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].msgId, 321);
+  assert.deepEqual([...frames[0].payload], [7, 8, 9, 10, 11]);
+});
+
+test('two frames plus a partial third', () => {
+  const {stream, frames} = collect();
+  stream.push(Uint8Array.from([0, 0]));
+  const a = encodeFrame(10, Uint8Array.from([1]));
+  const b = encodeFrame(11, Uint8Array.from([2]));
+  const c = encodeFrame(12, Uint8Array.from([3, 4]));
+  const first = new Uint8Array(a.length + b.length + 4);
+  first.set(a, 0); first.set(b, a.length); first.set(c.subarray(0, 4), a.length + b.length);
+  stream.push(first);
+  assert.deepEqual(frames.map(frame => frame.msgId), [10, 11]);
+  stream.push(c.subarray(4));
+  assert.deepEqual(frames.map(frame => frame.msgId), [10, 11, 12]);
+});
+
+test('raw and payload copies survive later chunks', () => {
+  const {stream, frames} = collect();
+  stream.push(Uint8Array.from([0, 0]));
+  stream.push(encodeFrame(77, Uint8Array.from([5, 6, 7])));
+  const before = [...frames[0].payload];
+  stream.push(encodeFrame(78, Uint8Array.from([8, 9])));
+  assert.deepEqual([...frames[0].payload], before);
+  assert.deepEqual(before, [5, 6, 7]);
+  assert.equal(frames[0].msgId, 77);
+});
+
+test('callback throw keeps the throwing frame for the next push', () => {
+  const seen = [];
+  let throwOnce = true;
+  const stream = new SixcubeStream(frame => {
+    seen.push(frame.msgId);
+    if (frame.msgId === 2 && throwOnce) { throwOnce = false; throw new Error('callback boom'); }
+  });
+  stream.push(Uint8Array.from([0, 0]));
+  const a = encodeFrame(1, Uint8Array.from([1]));
+  const b = encodeFrame(2, Uint8Array.from([2]));
+  const c = encodeFrame(3, Uint8Array.from([3]));
+  const combined = new Uint8Array(a.length + b.length + c.length);
+  combined.set(a, 0); combined.set(b, a.length); combined.set(c, a.length + b.length);
+  assert.throws(() => stream.push(combined), /callback boom/);
+  assert.deepEqual(seen, [1, 2]);
+  // Frame 1 is already removed; frame 2 is retried; frame 3 follows.
+  stream.push(new Uint8Array(0));
+  assert.deepEqual(seen, [1, 2, 2, 3]);
+});
+
+test('handshake may be split across chunks', () => {
+  const {stream, frames, handshakes} = collect();
+  stream.push(Uint8Array.from([0]));
+  assert.equal(handshakes(), 0);
+  stream.push(Uint8Array.from([0]));
+  assert.equal(handshakes(), 1);
+  stream.push(encodeFrame(5, Uint8Array.from([1])));
+  assert.equal(frames.length, 1);
+});
+
+test('zero and under-eight lengths stay rejected', () => {
+  const {stream} = collect();
+  stream.push(Uint8Array.from([0, 0]));
+  assert.throws(() => stream.push(Uint8Array.from([0, 0])), /Bad Sixcube frame length: 0/);
+  const {stream: second} = collect();
+  second.push(Uint8Array.from([0, 0]));
+  assert.throws(() => second.push(Uint8Array.from([7, 0])), /Bad Sixcube frame length: 7/);
+});
+
 test('missing handshake throws', () => {
   const {stream} = collect();
   assert.throws(() => stream.push(Uint8Array.from([1, 2, 3])), /handshake/);

@@ -335,6 +335,8 @@ export class BattleView {
       now = this.postmatch.flow.startedAt || now;
     }
     if (this.error) return;
+    this.frameNow = now;
+    (this.framePoses ||= new Map()).clear();
     const begun = performance.now();
     try {
       const self = state.actors[String(state.selfObjectId)];
@@ -349,7 +351,7 @@ export class BattleView {
       }
       const spectator = this.spectator.update(state, now);
       const followed = state.actors[String(spectator.followObjectId)] || self;
-      const position = visualPosition(followed, now), zoom = this.camera.zoom;
+      const position = this.poseOf(followed, now), zoom = this.camera.zoom;
       if (this.roboActive) {
         const native = this.roboCamera.follow(position.x, position.y);
         this.camera.x = native.centerX; this.camera.y = native.centerY; this.camera.zoom = native.zoom;
@@ -369,9 +371,10 @@ export class BattleView {
       this.shakeOffset = this.shake.sample(now);
       this.store.beginFrame?.(); this.linkDiagnostics = [];
       this.audio.sample();
-      const liveBuffKeys = new Set([...Object.values(state.actors), ...Object.values(state.objects)]
-        .flatMap(actor => nativeHaloBuffVector(actor, state, this.prepared)
-          .map(buff => `${actor.objectId}:${actor.lifeEpoch}:${buff.templateId}`)));
+      const liveBuffKeys = new Set();
+      for (const group of [state.actors, state.objects]) for (const actor of Object.values(group))
+        for (const buff of nativeHaloBuffVector(actor, state, this.prepared))
+          liveBuffKeys.add(`${actor.objectId}:${actor.lifeEpoch}:${buff.templateId}`);
       for (const key of this.buffFirstSeen.keys()) if (!liveBuffKeys.has(key)) this.buffFirstSeen.delete(key);
       this.surface.clear(); this.context.clearRect(0, 0, this.width, this.height);
       this.drawMap();
@@ -405,10 +408,10 @@ export class BattleView {
       this.mapNpcDiagnostics.clear();
       const underSky = npcs.filter(object => [52, 53].includes(Number(this.mapNpcTemplate(object).raw.iType)));
       const active = [...actors, ...npcs.filter(object => !underSky.includes(object))]
-        .sort((a, b) => this.sortWeight(a) - this.sortWeight(b)
-          || visualPosition(a, now).y - visualPosition(b, now).y
-          || visualPosition(a, now).x - visualPosition(b, now).x || a.objectId - b.objectId);
-      for (const object of active) {
+        .map(object => ({object, weight: this.sortWeight(object), pose: this.poseOf(object, now)}))
+        .sort((a, b) => a.weight - b.weight || a.pose.y - b.pose.y
+          || a.pose.x - b.pose.x || a.object.objectId - b.object.objectId);
+      for (const {object} of active) {
         if ((object.objectId >>> 26) === 3 && this.mapNpcTemplate(object)) this.drawNpc(object, now);
         else this.drawActor(object, state, now);
       }
@@ -757,7 +760,7 @@ export class BattleView {
     const catalog = this.prepared.catalog;
     const {visualBaseExternalId: baseExternalId, externalId: external, appearance, transition, shadow} = actorAppearance(catalog, actor, state);
     if (!appearance) { this.store.recordMissing(`appearance:${external}`, 'binding_absent'); return; }
-    const position = visualPosition(actor, now);
+    const position = this.poseOf(actor, now);
     const inheritedFacing = shadow && actor.verifiedPosition?.source === 'snapshot';
     const bodyKey = `${actor.objectId}:${actor.lifeEpoch}:${transition?.sequence ?? 0}`;
     let facing = bodyAngle(inheritedFacing ? actor.ownerBodyDirectionAtSnapshot ?? 8 : position.direction);
@@ -901,7 +904,7 @@ export class BattleView {
         let castRotation = 0;
         if (!staticNpc && Number(row.nFollowType) === 4) {
           const caster = this.client.combat.actors[String(buff.casterId)] || this.client.combat.objects[String(buff.casterId)];
-          if (caster) { const from = visualPosition(caster, now); castRotation = angle(from.x, from.y, position.x, position.y); }
+          if (caster) { const from = this.poseOf(caster, now); castRotation = angle(from.x, from.y, position.x, position.y); }
         }
         this.buffFirstSeen.set(key, {at: buff.receivedAt ?? now, castRotation});
         this.store.loadResource(row.resources.szBuffSwf).catch(() => {});
@@ -925,6 +928,16 @@ export class BattleView {
         nativeLayer: Number(row.iBuffLayer), presentationSource: buff.presentationSource || 'native-buff',
       });
     }
+  }
+
+  poseOf(actor, now) {
+    // One visual pose per actor per rendered timestamp. Sort, draw, links,
+    // overlays and sound all read the same value; anything with a different
+    // time base (e.g. performance.now() in soundSpace) must not use this cache.
+    if (now !== this.frameNow) return visualPosition(actor, now);
+    let pose = this.framePoses.get(actor.objectId);
+    if (!pose) { pose = visualPosition(actor, now); this.framePoses.set(actor.objectId, pose); }
+    return pose;
   }
 
   sortWeight(object) {
@@ -989,7 +1002,7 @@ export class BattleView {
         if (sequence.derived?.mode !== 'distance-frames') {
           this.store.recordMissing(`link-exhibit:${exhibit.nBulletId}`, 'distance_descriptor_required'); continue;
         }
-        const from = visualPosition(caster, now), distance = Math.hypot(position.x - from.x, position.y - from.y);
+        const from = this.poseOf(caster, now), distance = Math.hypot(position.x - from.x, position.y - from.y);
         const key = `bullet:${bullet.bulletId}:${bullet.startedAt}`;
         index = distanceFrame(sequence.frames.length, distance, this.linkFrames.get(key) || 0);
         this.linkFrames.set(key, index);
@@ -1033,7 +1046,7 @@ export class BattleView {
         if (sequence.derived?.mode !== 'distance-frames') {
           this.store.recordMissing(`link-buff:${buff.templateId}`, 'distance_descriptor_required'); continue;
         }
-        const from = visualPosition(caster, now), to = visualPosition(target, now);
+        const from = this.poseOf(caster, now), to = this.poseOf(target, now);
         const distance = Math.hypot(to.x - from.x, to.y - from.y), key = `buff:${buff.instanceId}`;
         const index = distanceFrame(sequence.frames.length, distance, this.linkFrames.get(key) || 0, Number(row.nReuseA));
         this.linkFrames.set(key, index);
@@ -1068,7 +1081,7 @@ export class BattleView {
       if (!sound) continue;
       const loopId = `${actor.objectId}:${actor.lifeEpoch}:engine:${engine.componentId}`;
       active.add(loopId);
-      this.audio.play(sound, visualPosition(actor, now), {loopId, kind: 'engine'});
+      this.audio.play(sound, this.poseOf(actor, now), {loopId, kind: 'engine'});
     }
     this.audio.keepLoops(active);
   }
@@ -1081,7 +1094,7 @@ export class BattleView {
     const c = this.context, self = state.actors[String(state.selfObjectId)], input = this.input.snapshot();
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 11px system-ui';
     for (const actor of actors) {
-      const position = visualPosition(actor, now), screen = this.screenPoint(position.x, position.y);
+      const position = this.poseOf(actor, now), screen = this.screenPoint(position.x, position.y);
       if (screen.x < -90 || screen.x > this.width + 90 || screen.y < -90 || screen.y > this.height + 90) continue;
       const ally = actor.camp === self.camp, color = actor.objectId === self.objectId ? '#86efad' : ally ? '#90caff' : '#ff9e93';
       const width = 48, top = screen.y + 51 * this.camera.zoom;
@@ -1137,7 +1150,7 @@ export class BattleView {
       top + (this.camera.y - this.height / this.camera.zoom / 2) * scale,
       this.width / this.camera.zoom * scale, this.height / this.camera.zoom * scale);
     for (const actor of actors) {
-      const pos = visualPosition(actor, now); c.fillStyle = actor.objectId === self.objectId ? '#80ffb7'
+      const pos = this.poseOf(actor, now); c.fillStyle = actor.objectId === self.objectId ? '#80ffb7'
         : actor.camp === self.camp ? '#89caff' : '#ff9386';
       c.beginPath(); c.arc(left + pos.x * scale, top + pos.y * scale, 2.3, 0, Math.PI * 2); c.fill();
     }

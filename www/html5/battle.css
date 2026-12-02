@@ -18,3 +18,5 @@
 .m84-battle-recovery-actions button:focus-visible{outline:3px solid #ffe172;outline-offset:3px}
 .m84-battle-recovery-actions button:disabled{opacity:.6;cursor:wait}
 .m84-battle-recovery-status:empty{display:none}
+
+.skill-slot.pending{border-color:#e7c97a;background:#2a2a1c;box-shadow:inset 0 0 0 1px #e7c97a55}.skill-slot.pending::after{content:'ĐANG GỬI';position:absolute;left:10px;bottom:6px;font-size:9px;font-weight:700;letter-spacing:.08em;color:#f1d98e}
